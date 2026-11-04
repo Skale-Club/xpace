@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-11-04
+
+- Internal signed downloads and updates through a stable per-app manifest endpoint.
+- Missing feeds report an error; staged packages are verified again before replacement.
+- Release automation publishes the executable, signature and latest.json together.
+
+- Duplicate finder: recursive folder search by size, sampled content and full SHA-256;
+  grouped copies with paths, recoverable size, filtering and explicit selection. Recycle
+  selected copies only after confirmation and native identity/content checks, keeping at
+  least one verified copy per group. Includes cancellation and English/Portuguese/Spanish UI.
 
 - Xpace is now the one Skale app for looking after a PC: it includes Xcare (overview with health
   score, cleaner, startup programs, apps, optimize, Force Delete) and Xpecs (hardware information

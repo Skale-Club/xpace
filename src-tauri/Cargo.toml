@@ -1,6 +1,6 @@
 [package]
 name = "xpace"
-version = "0.1.0"
+version = "0.2.0"
 description = "Xpace: portable PC care, disk space, drivers and system information"
 edition = "2021"
 
@@ -20,6 +20,8 @@ winreg = "0.52"
 png = "0.18"
 nvml-wrapper = "0.10"
 raw-cpuid = "11"
+sha2 = "0.10"
+url = "2"
 
 [profile.release]
 codegen-units = 1

@@ -4702,7 +4702,7 @@ dependencies = [
 
 [[package]]
 name = "xpace"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -4712,9 +4712,11 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "ureq",
+ "url",
  "winreg 0.52.0",
  "wmi",
 ]

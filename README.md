@@ -11,10 +11,8 @@ Made by **[Skale Club](https://skale.club)**. Xpace now includes what used to be
 
 ## Availability
 
-**Status checked October 27, 2026:** source version 0.1.0. No GitHub Release or
-publicly downloadable executable has been published. Build from source using the
-[development guide](docs/DEVELOPMENT.md). Future release binaries belong in
-[Releases](https://github.com/Skale-Club/xpace/releases).
+Signed portable builds are distributed through [Releases](https://github.com/Skale-Club/xpace/releases).
+See [internal update details](docs/INTERNAL_UPDATES.md) for the update endpoint and release process.
 
 Once running, the app updates itself: it checks GitHub Releases when it opens and every 6 hours,
 downloads a newer signed version in the background and installs it when you close the app. The
@@ -40,6 +38,7 @@ administrator**.
 | PC care | Overview | Checks the PC on open and gives a 0–100 score: junk files, startup programs, free space, time since restart, power plan, drive health, memory, devices with driver problems. Action buttons are shown where a supported action exists. |
 | | Cleaner | Scans and shows the size of each category, then deletes only what you ticked, after a confirmation. |
 | | Disk space | Which folders and files take the space on a drive: search box, your folders, recent scans and drives; folder tree with a treemap, largest files, file types; Recycle Bin or reviewed permanent deletion. |
+| | Duplicates | Finds identical file contents inside a chosen folder and its subfolders; review grouped copies, keep at least one per group and move selected extras to the Recycle Bin. |
 | | Startup | Turns programs that start with Windows on and off. |
 | | Apps | Programs found in supported uninstall registry entries, with size/date when provided; opens the program's own uninstaller. |
 | | Drivers | Devices with problems, driver updates from Windows Update, the graphics driver with a link to its maker's app, every installed driver, and a backup of all of them. |
@@ -109,6 +108,26 @@ Scanning only reads. Deleting happens only for what you select and confirm, in *
   scanned folder can be deleted.
 - After deleting, the tree, the treemap and the largest files update without a rescan, and the
   summary shows the space freed. File types only drop deleted files until the next scan.
+
+## Duplicates
+
+Open **Duplicates**, paste a full local folder path or choose **Browse…**, and select
+**Find duplicates**. Files are grouped by size, a content sample and full SHA-256, so names
+and extensions can differ. Search only reads files and can be cancelled. Empty files,
+hard links, symbolic links/junctions, offline cloud files and protected files are excluded.
+Unreadable items are skipped. Searches stop at 250,000 entries and label partial results.
+
+Results show every copy's path, groups, extra copies and potential recoverable size. Filter
+by name/path and review pages of groups. Nothing is selected automatically. **Select extra
+copies** keeps the first path in each group; review those choices or select copies manually.
+At least one copy per group must stay unselected. Up to 5,000 copies can be removed per operation.
+
+**Move to Recycle Bin** asks for confirmation with the selected paths. Xpace verifies file
+identity and contents again, compares bytes, and holds an unchanged surviving copy open
+while processing each group. Changed, unavailable or locked files are kept and reported.
+Successful removals update the results. Windows may ask before permanent deletion if a file
+cannot go into the Bin. Space is only reclaimed on disk after the Bin is emptied; displayed
+sizes are logical file sizes, not allocated space.
 
 ## Drivers
 
@@ -268,10 +287,7 @@ A push to `main` alone does not publish an executable.
 
 ## Português
 
-**Disponibilidade:** em 27/10/2026, ainda não há release nem executável publicado. Consulte
-[Releases](https://github.com/Skale-Club/xpace/releases) ou as [instruções de
-compilação](docs/DEVELOPMENT.md). Depois de aberto, o app se atualiza sozinho a cada nova
-release assinada.
+**Disponibilidade:** versões portáteis assinadas em [Releases](https://github.com/Skale-Club/xpace/releases). As atualizações são baixadas e aplicadas pelo próprio app.
 
 O Xpace cuida do PC e mostra o hardware: verificação de saúde, limpeza, espaço em disco, drivers,
 programas de inicialização e apps, no estilo do CCleaner, TreeSize e Driver Booster, mais
@@ -287,6 +303,8 @@ e o Xpecs.
   pastas, numa análise recente ou num disco. Árvore com treemap, maiores arquivos e tipos; mover
   para a Lixeira ou excluir definitivamente após revisão. Pastas do sistema e do perfil em si são
   protegidas.
+- **Duplicados**: compara o conteúdo de arquivos em pastas e subpastas, agrupa as cópias e
+  move para a Lixeira somente as selecionadas e confirmadas, mantendo pelo menos uma por grupo.
 - **Drivers**: dispositivos com problema, atualizações do Windows Update (os mesmos drivers
   assinados das Atualizações opcionais), instaladas como administrador depois de um ponto de
   restauração; driver de vídeo com botão para o app do fabricante; lista de todos os drivers e
@@ -302,10 +320,7 @@ e o Xpecs.
 
 ## Español
 
-**Disponibilidad:** al 27/10/2026, aún no hay release ni ejecutable publicado. Consulte
-[Releases](https://github.com/Skale-Club/xpace/releases) o las [instrucciones de
-compilación](docs/DEVELOPMENT.md). Una vez abierta, la app se actualiza sola con cada nueva
-release firmada.
+**Disponibilidad:** versiones portátiles firmadas en [Releases](https://github.com/Skale-Club/xpace/releases). La propia app descarga y aplica las actualizaciones.
 
 Xpace cuida el PC y muestra el hardware: revisión de salud, limpieza, espacio en disco,
 controladores, programas de inicio y apps, al estilo de CCleaner, TreeSize y Driver Booster, más
@@ -321,6 +336,8 @@ Reúne lo que eran Xcare y Xpecs.
   tus carpetas, un análisis reciente o una unidad. Árbol con treemap, archivos más grandes y tipos;
   mover a la Papelera o eliminar definitivamente tras revisar. Las carpetas del sistema y del perfil
   en sí están protegidas.
+- **Duplicados**: compara el contenido de archivos en carpetas y subcarpetas, agrupa las copias
+  y mueve a la Papelera solo las seleccionadas y confirmadas, conservando al menos una por grupo.
 - **Controladores**: dispositivos con problemas, actualizaciones de Windows Update (los mismos
   controladores firmados de Actualizaciones opcionales), instaladas como administrador tras un punto
   de restauración; controlador de gráficos con botón a la app del fabricante; lista de todos los

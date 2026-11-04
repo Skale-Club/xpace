@@ -11,9 +11,21 @@ use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter};
 use wmi::{COMLibrary, Variant, WMIConnection};
 
 const NO_WINDOW: u32 = 0x0800_0000;
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+static REQUEST_TAKEN: AtomicBool = AtomicBool::new(false);
+struct InstallGuard;
+impl InstallGuard {
+    fn acquire() -> Result<Self, String> {
+        INSTALLING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).map_err(|_| "driverBusy")?;
+        Ok(Self)
+    }
+}
+impl Drop for InstallGuard { fn drop(&mut self) { INSTALLING.store(false, Ordering::SeqCst); } }
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -159,7 +171,7 @@ fn json_line(out: &str) -> &str {
 
 const SEARCH: &str = r#"$ErrorActionPreference = 'Stop'
 $session = New-Object -ComObject Microsoft.Update.Session
-$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and Type=''Driver''')
+$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0 and Type=''Driver''')
 $list = foreach ($u in $found.Updates) {
   $date = ''
   if ($u.DriverVerDate) { $date = $u.DriverVerDate.ToString('yyyy-MM-dd') }
@@ -190,7 +202,7 @@ fn restore_point() -> Result<String, String> {
 
 const INSTALL: &str = r#"$ErrorActionPreference = 'Stop'
 $session = New-Object -ComObject Microsoft.Update.Session
-$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and Type=''Driver''')
+$found = $session.CreateUpdateSearcher().Search('IsInstalled=0 and IsHidden=0 and Type=''Driver''')
 $todo = New-Object -ComObject Microsoft.Update.UpdateColl
 $results = @()
 foreach ($u in $found.Updates) {
@@ -198,20 +210,35 @@ foreach ($u in $found.Updates) {
   if (-not $u.EulaAccepted) { $results += [pscustomobject]@{ id = $u.Identity.UpdateID; title = $u.Title; result = 'skipped' }; continue }
   [void]$todo.Add($u)
 }
+foreach ($id in $ids) {
+  if (-not @($found.Updates | ForEach-Object { $_.Identity.UpdateID }).Contains($id)) {
+    $results += [pscustomobject]@{ id = $id; title = $id; result = 'unavailable' }
+  }
+}
 $reboot = $false
 if ($todo.Count -gt 0) {
   $downloader = $session.CreateUpdateDownloader()
   $downloader.Updates = $todo
   [void]$downloader.Download()
+  $ready = New-Object -ComObject Microsoft.Update.UpdateColl
+  foreach ($u in $todo) {
+    if ($u.IsDownloaded) { [void]$ready.Add($u) }
+    else { $results += [pscustomobject]@{ id = $u.Identity.UpdateID; title = $u.Title; result = 'failed' } }
+  }
+  if ($ready.Count -eq 0) {
+    ConvertTo-Json -InputObject @{ results = @($results); reboot = $false } -Compress -Depth 3
+    exit
+  }
   $installer = $session.CreateUpdateInstaller()
-  $installer.Updates = $todo
+  $installer.Updates = $ready
   $done = $installer.Install()
   $reboot = [bool]$done.RebootRequired
-  for ($i = 0; $i -lt $todo.Count; $i++) {
+  for ($i = 0; $i -lt $ready.Count; $i++) {
     $code = $done.GetUpdateResult($i).ResultCode
     $state = 'failed'
-    if ($code -eq 2 -or $code -eq 3) { $state = 'installed' }
-    $results += [pscustomobject]@{ id = $todo.Item($i).Identity.UpdateID; title = $todo.Item($i).Title; result = $state }
+    if ($code -eq 2) { $state = 'installed' }
+    if ($code -eq 3) { $state = 'partial' }
+    $results += [pscustomobject]@{ id = $ready.Item($i).Identity.UpdateID; title = $ready.Item($i).Title; result = $state }
   }
 }
 ConvertTo-Json -InputObject @{ results = @($results); reboot = $reboot } -Compress -Depth 3"#;
@@ -224,7 +251,7 @@ struct InstallReply {
 
 /// An update id: a GUID, so it can go into the script as it is.
 fn valid_id(id: &str) -> bool {
-    id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+    id.len() == 36 && id.bytes().enumerate().all(|(i, c)| if [8,13,18,23].contains(&i) { c == b'-' } else { c.is_ascii_hexdigit() })
 }
 
 /// Downloads and installs the chosen updates from Windows Update, after a
@@ -312,9 +339,51 @@ pub async fn search_driver_updates() -> Result<Vec<Update>, String> {
 
 #[tauri::command]
 pub async fn install_driver_updates(ids: Vec<String>, skip_restore_point: bool) -> Result<InstallOutcome, String> {
-    tauri::async_runtime::spawn_blocking(move || install(&ids, skip_restore_point))
+    let guard = InstallGuard::acquire()?;
+    tauri::async_runtime::spawn_blocking(move || { let _guard = guard; install(&ids, skip_restore_point) })
         .await
         .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn update_all_drivers(app: AppHandle, skip_restore_point: bool) -> Result<InstallOutcome, String> {
+    if !win::is_admin() { return Err("needsAdmin".into()); }
+    let guard = InstallGuard::acquire()?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        let _ = app.emit("driver-update-phase", "searching");
+        let updates = search()?;
+        if updates.is_empty() { return Ok(InstallOutcome { restore_point: "notNeeded".into(), results: Vec::new(), reboot: false }); }
+        let ids = updates.into_iter().map(|u| u.id).collect::<Vec<_>>();
+        let _ = app.emit("driver-update-phase", "installing");
+        install(&ids, skip_restore_point)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+pub struct Request { all: bool, ids: Vec<String> }
+
+fn parse_request(value: &str) -> Result<Request, String> {
+    if value == "all" { return Ok(Request { all: true, ids: Vec::new() }); }
+    let ids: Vec<_> = value.split(',').map(String::from).collect();
+    if ids.is_empty() || ids.len() > 100 || !ids.iter().all(|id| valid_id(id)) { return Err("noUpdates".into()); }
+    Ok(Request { all: false, ids })
+}
+
+#[tauri::command]
+pub fn take_driver_update_request() -> Option<Request> {
+    if REQUEST_TAKEN.swap(true, Ordering::SeqCst) { return None; }
+    std::env::args().find_map(|arg| arg.strip_prefix("--driver-update=").and_then(|v| parse_request(v).ok()))
+}
+
+#[tauri::command]
+pub fn elevate_driver_update(app: AppHandle, all: bool, ids: Vec<String>) -> Result<(), String> {
+    let value = if all { "all".into() } else { ids.join(",") };
+    parse_request(&value)?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    if !win::shell("runas", &exe.display().to_string(), &format!("--driver-update={value}")) { return Err("cancelled".into()); }
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -347,6 +416,24 @@ mod tests {
         assert!(valid_id("d2090f44-1445-423f-b574-5fb25bee43e6"));
         assert!(!valid_id("d2090f44-1445-423f-b574-5fb25bee43e'"));
         assert!(!valid_id("'); Remove-Item C:\\ -Recurse; ('"));
+        assert!(!valid_id("------------------------------------"));
+        assert!(!valid_id("d2090f441445-423f-b574-5fb25bee43e6-"));
+    }
+
+    #[test]
+    fn elevation_preserves_only_explicit_driver_requests() {
+        assert!(parse_request("all").unwrap().all);
+        let id = "d2090f44-1445-423f-b574-5fb25bee43e6";
+        assert_eq!(parse_request(id).unwrap().ids, vec![id]);
+        for value in ["", "all;shutdown", "--all", "bad-id"] { assert!(parse_request(value).is_err()); }
+    }
+
+    #[test]
+    fn concurrent_installations_are_refused_and_guard_is_released() {
+        let guard = InstallGuard::acquire().unwrap();
+        assert!(InstallGuard::acquire().is_err());
+        drop(guard);
+        assert!(InstallGuard::acquire().is_ok());
     }
 
     #[test]

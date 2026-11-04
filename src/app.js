@@ -4,7 +4,7 @@
 // The pages live in care.js, space.js, drivers.js, hardware.js and force-delete.js.
 
 const NAV = [
-  { group: 'groupCare', pages: ['overview', 'cleaner', 'space', 'startup', 'apps', 'drivers', 'optimize'] },
+  { group: 'groupCare', pages: ['overview', 'cleaner', 'space', 'duplicates', 'startup', 'apps', 'drivers', 'optimize'] },
   { group: 'groupHardware', pages: ['summary', 'sensors', 'bench'] },
   { group: 'groupTools', pages: ['forceDelete'] },
 ];
@@ -71,4 +71,5 @@ $('lang').addEventListener('change', (e) => {
   admin = await invoke('is_admin').catch(() => false);
   renderNav();
   await startCare();
+  await window.XpaceDrivers.resumeRequested();
 })();

@@ -19,6 +19,7 @@ const MB = 1024 ** 2, GB = 1024 ** 3;
 
 const svg = (body, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24">${body}</svg>`;
 const ICONS = {
+  duplicates: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3M12 12h5M12 16h5"/>',
   forceDelete: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/><path d="m18 2 3 3m0-3-3 3"/>',
   overview: '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/><path d="M16 3h5v5"/>',
   cleaner: '<path d="m15 4 5 5"/><path d="M13.5 5.5 4 15l5 5 9.5-9.5"/><path d="M7 18l-3 3"/>',

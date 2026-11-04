@@ -1,6 +1,9 @@
 /* Xpace: the window and the hardware pages. Everything shared with the other
    Skale Club apps is in skale.css; each page file has its own stylesheet. */
 
+.updates-source { overflow-wrap: anywhere; }
+.ver.failed { color: var(--warn); border-color: rgba(245, 196, 81, .4); }
+
 #admin-badge {
   padding: 4px 11px;
   border-radius: 999px;

@@ -18,6 +18,8 @@ addTexts({
       drvUpdates: 'Updates from Windows Update',
       drvUpdatesIntro: 'The same signed drivers Windows offers in Optional updates. Searching takes 10 to 60 seconds.',
       drvSearch: 'Search for updates', drvSearching: 'Searching Windows Update…', drvSearchAgain: 'Search again',
+      drvUpdateAll: 'Update all', drvUpdateOne: 'Update', drvElevationHint: 'Updating requests administrator access and continues with your selection.',
+      drvResultPartial: 'Completed with errors', drvResultUnavailable: 'No longer available', drvError_driverBusy: 'A driver installation is already running.',
       drvNoUpdates: 'Windows Update has no newer drivers for this PC.',
       drvInstall: 'Install {n} selected', drvInstallOne: 'Install 1 selected', drvInstalling: 'Installing… this can take a few minutes.',
       drvInstallAdmin: 'Installing drivers needs administrator rights.',
@@ -63,6 +65,8 @@ addTexts({
       drvUpdates: 'Atualizações do Windows Update',
       drvUpdatesIntro: 'Os mesmos drivers assinados que o Windows oferece em Atualizações opcionais. A busca leva de 10 a 60 segundos.',
       drvSearch: 'Buscar atualizações', drvSearching: 'Buscando no Windows Update…', drvSearchAgain: 'Buscar de novo',
+      drvUpdateAll: 'Atualizar tudo', drvUpdateOne: 'Atualizar', drvElevationHint: 'A atualização solicita acesso de administrador e continua com a sua seleção.',
+      drvResultPartial: 'Concluído com erros', drvResultUnavailable: 'Não está mais disponível', drvError_driverBusy: 'Já existe uma instalação de drivers em andamento.',
       drvNoUpdates: 'O Windows Update não tem drivers mais novos para este PC.',
       drvInstall: 'Instalar {n} selecionados', drvInstallOne: 'Instalar 1 selecionado', drvInstalling: 'Instalando… pode levar alguns minutos.',
       drvInstallAdmin: 'Instalar drivers precisa de administrador.',
@@ -108,6 +112,8 @@ addTexts({
       drvUpdates: 'Actualizaciones de Windows Update',
       drvUpdatesIntro: 'Los mismos controladores firmados que Windows ofrece en Actualizaciones opcionales. La búsqueda tarda de 10 a 60 segundos.',
       drvSearch: 'Buscar actualizaciones', drvSearching: 'Buscando en Windows Update…', drvSearchAgain: 'Buscar de nuevo',
+      drvUpdateAll: 'Actualizar todo', drvUpdateOne: 'Actualizar', drvElevationHint: 'La actualización solicita acceso de administrador y continúa con tu selección.',
+      drvResultPartial: 'Completado con errores', drvResultUnavailable: 'Ya no está disponible', drvError_driverBusy: 'Ya hay una instalación de controladores en curso.',
       drvNoUpdates: 'Windows Update no tiene controladores más nuevos para este PC.',
       drvInstall: 'Instalar {n} seleccionados', drvInstallOne: 'Instalar 1 seleccionado', drvInstalling: 'Instalando… puede tardar unos minutos.',
       drvInstallAdmin: 'Instalar controladores requiere administrador.',
@@ -156,6 +162,7 @@ window.XpaceDrivers = (() => {
   let backingUp = false;
   let showAll = false;
   let query = '';
+  let updatePhase = '';
 
   const paint = () => { if (current === 'drivers') render(); };
   const issue = (e) => {
@@ -206,32 +213,32 @@ window.XpaceDrivers = (() => {
     } else if (updates && !updates.length) {
       body = `<div class="drv-ok"><span class="dot">${svg(ICONS.ok)}</span><b>${esc(t('drvNoUpdates'))}</b></div>`;
     } else if (updates) {
-      body = updates.map((u) => `<label class="drv-update"><input type="checkbox" data-drv-pick="${esc(u.id)}"` +
+      body = updates.map((u) => `<div class="drv-update"><input type="checkbox" data-drv-pick="${esc(u.id)}" aria-label="${esc(u.title)}"` +
         `${picked.has(u.id) ? ' checked' : ''}${installing ? ' disabled' : ''}>` +
         `<div><b>${esc(u.title)}</b><span>${esc([u.model, u.provider, u.date].filter(Boolean).join(' · '))}</span></div>` +
-        `<span class="size">${esc(u.size ? bytes(u.size) : '')}</span></label>`).join('');
+        `<span class="size">${esc(u.size ? bytes(u.size) : '')}</span>` +
+        `<button class="btn small" data-drv-one="${esc(u.id)}"${installing || searching ? ' disabled' : ''}>${esc(t('drvUpdateOne'))}</button></div>`).join('');
     } else {
       body = '';
     }
     const canInstall = updates?.length && !installing && !searching;
     const actions = updates?.length
-      ? (admin
-        ? `<button class="btn primary" data-drv="install"${canInstall && picked.size ? '' : ' disabled'}>${esc(installing ? t('drvInstalling') : tn('drvInstall', picked.size))}</button>`
-        : '')
+      ? `<button class="btn" data-drv="install"${canInstall && picked.size ? '' : ' disabled'}>${esc(tn('drvInstall', picked.size))}</button>`
       : '';
     return `<div class="card"><div class="row-between"><h3>${esc(t('drvUpdates'))}</h3>` +
-      `<div class="toolbar" style="margin:0">${actions}<button class="btn" data-drv="search"${searching || installing ? ' disabled' : ''}>` +
+      `<div class="toolbar" style="margin:0">${actions}<button class="btn primary" data-drv="update-all"${searching || installing ? ' disabled' : ''}>${esc(t('drvUpdateAll'))}</button><button class="btn" data-drv="search"${searching || installing ? ' disabled' : ''}>` +
       `${esc(t(updates || searchError ? 'drvSearchAgain' : 'drvSearch'))}</button></div></div>` +
       `<p class="note" style="margin-top:0">${esc(t('drvUpdatesIntro'))}</p>` +
-      (updates?.length ? adminBanner(t('drvInstallAdmin')) : '') + body + resultCard() + '</div>';
+      (installing ? `<div class="drv-wait" role="status"><span class="spinner"></span>${esc(t(updatePhase === 'searching' ? 'drvSearching' : 'drvInstalling'))}</div>` : '') +
+      (!admin ? `<p class="note">${esc(t('drvElevationHint'))}</p>` : '') + body + resultCard() + '</div>';
   }
 
   function resultCard() {
     if (!outcome) return '';
-    const label = { installed: 'drvResultInstalled', failed: 'drvResultFailed', skipped: 'drvResultSkipped' };
+    const label = { installed: 'drvResultInstalled', failed: 'drvResultFailed', skipped: 'drvResultSkipped', partial: 'drvResultPartial', unavailable: 'drvResultUnavailable' };
     const rows = outcome.results.map((r) => `<div class="drv-result ${r.result}"><span>${esc(r.title)}</span><b>${esc(t(label[r.result] || 'drvResultFailed'))}</b></div>`).join('');
     const restore = { created: 'drvRestoreCreated', recent: 'drvRestoreRecent', skipped: 'drvRestoreSkipped' }[outcome.restorePoint];
-    return `<div class="drv-outcome"><h4>${esc(t('drvResult'))}</h4>${rows}` +
+    return `<div class="drv-outcome" role="status"><h4>${esc(t('drvResult'))}</h4>${rows || `<p>${esc(t('drvNoUpdates'))}</p>`}` +
       (restore ? `<p class="note">${esc(t(restore))}</p>` : '') +
       (outcome.reboot ? `<p class="fd-warning">${esc(t('drvReboot'))}</p>` : '') + '</div>';
   }
@@ -309,27 +316,35 @@ window.XpaceDrivers = (() => {
     searching = false; paint();
   }
 
-  async function install(skipRestorePoint = false) {
-    const ids = [...picked];
-    if (!skipRestorePoint && !(await confirmBox(tn('drvConfirm', ids.length), t('drvConfirmText'), tn('drvInstall', ids.length), false))) return;
+  async function install(request = { all: false, ids: [...picked] }, confirmed = false, skipRestorePoint = false) {
+    if (searching || installing) return;
+    const { all, ids } = request;
+    if (!all && !ids.length) return;
+    // Lock all actions while the confirmation and UAC transition are pending too.
     installing = true; outcome = null; paint();
     try {
-      outcome = await invoke('install_driver_updates', { ids, skipRestorePoint });
+      if (!confirmed && !(await confirmBox(all ? t('drvUpdateAll') : tn('drvConfirm', ids.length), t('drvConfirmText'), all ? t('drvUpdateAll') : tn('drvInstall', ids.length), false))) return;
+      if (!admin) { await invoke('elevate_driver_update', { all, ids }); return; }
+      updatePhase = all ? 'searching' : 'installing'; paint();
+      outcome = await invoke(all ? 'update_all_drivers' : 'install_driver_updates', all ? { skipRestorePoint } : { ids, skipRestorePoint });
     } catch (e) {
       const text = String(e);
       installing = false; paint();
       if (text.startsWith('restorePoint:')) {
         if (await confirmBox(t('drvNoRestorePoint'), t('drvNoRestorePointText', { error: text.slice(13) }), t('drvInstallAnyway'), true)) {
-          return install(true);
+          setTimeout(() => install(request, true, true), 0);
+          return;
         }
       } else {
         toast(issue(text));
       }
       return;
+    } finally {
+      installing = false; updatePhase = ''; paint();
     }
-    installing = false;
+    if (!outcome) return;
     const done = new Set(outcome.results.filter((r) => r.result === 'installed').map((r) => r.id));
-    updates = updates.filter((u) => !done.has(u.id));
+    updates = (updates || []).filter((u) => !done.has(u.id));
     picked = new Set([...picked].filter((id) => !done.has(id)));
     paint();
     load();
@@ -348,12 +363,14 @@ window.XpaceDrivers = (() => {
 
   pageEl.addEventListener('click', (e) => {
     if (current !== 'drivers') return;
-    const el = e.target.closest('[data-drv], [data-drv-vendor]');
+    const el = e.target.closest('[data-drv], [data-drv-vendor], [data-drv-one]');
     if (!el || el.disabled) return;
     if (el.dataset.drvVendor) return attempt(() => invoke('open_vendor_drivers', { vendor: el.dataset.drvVendor }));
+    if (el.dataset.drvOne) return install({ all: false, ids: [el.dataset.drvOne] });
     const act = el.dataset.drv;
     if (act === 'search') search();
     else if (act === 'install') install();
+    else if (act === 'update-all') install({ all: true, ids: [] });
     else if (act === 'backup') backup();
     else if (act === 'third' || act === 'all') { showAll = act === 'all'; render(); }
   });
@@ -365,8 +382,15 @@ window.XpaceDrivers = (() => {
     render();
   });
 
-  PAGES.drivers = { render };
+  PAGES.drivers = { render, show: () => { if (updates === null && !searching && !installing) search(); } };
+  listen('driver-update-phase', ({ payload }) => { if (installing) { updatePhase = payload; paint(); } });
   load();
 
-  return { problemCount: () => inventory?.problems.filter((p) => p.code !== 22 && p.code !== 45).length || 0 };
+  return {
+    problemCount: () => inventory?.problems.filter((p) => p.code !== 22 && p.code !== 45).length || 0,
+    resumeRequested: async () => {
+      const request = await invoke('take_driver_update_request');
+      if (request) { installing = true; go('drivers'); installing = false; await install(request, true); }
+    },
+  };
 })();

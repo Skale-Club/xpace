@@ -10,6 +10,7 @@ mod bench;
 mod care;
 mod cleaner;
 mod drivers;
+mod duplicates;
 mod find;
 mod force_delete;
 mod icons;
@@ -175,6 +176,7 @@ fn start_info_scan(app: AppHandle) {
 }
 
 fn main() {
+    if updater::verify_cli() { return; }
     updater::finish_previous();
     portable::migrate(&["xpace.json", "reports"]);
     portable::sync_appinfo();
@@ -185,6 +187,7 @@ fn main() {
         .manage(AppState { settings: Mutex::new(load_settings()), info: Mutex::new(None) })
         .manage(care::Care::default())
         .manage(space::Space::default())
+        .manage(duplicates::Duplicates::default())
         .invoke_handler(tauri::generate_handler![
             get_settings,
             set_language,
@@ -217,6 +220,9 @@ fn main() {
             drivers::driver_inventory,
             drivers::search_driver_updates,
             drivers::install_driver_updates,
+            drivers::update_all_drivers,
+            drivers::take_driver_update_request,
+            drivers::elevate_driver_update,
             drivers::backup_drivers,
             drivers::open_vendor_drivers,
             space::list_drives,
@@ -233,7 +239,10 @@ fn main() {
             space::prepare_delete,
             space::execute_delete,
             space::reveal,
-            space::save_export
+            space::save_export,
+            duplicates::scan_duplicates,
+            duplicates::cancel_duplicates,
+            duplicates::recycle_duplicates
         ])
         .setup(|app| {
             start_info_scan(app.handle().clone());

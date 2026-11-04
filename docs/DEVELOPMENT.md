@@ -45,6 +45,7 @@ state, and its own page file; `main.rs` keeps the settings, updates and the list
 | PC care: overview, cleaner, startup, apps, optimize | `care.rs` (commands), `cleaner.rs`, `startup.rs`, `apps.rs`, `icons.rs`, `power.rs`, `win.rs` | `care.js`, `care-i18n.js`, `care.css` |
 | Force Delete | `force_delete.rs` | `force-delete.js`, `force-delete.css` |
 | Disk space | `space.rs` (commands), `scan.rs`, `find.rs`, `space_win.rs` | `space.js`, `space-i18n.js`, `space.css` |
+| Duplicate finder | `duplicates.rs`, guarded readers in `force_delete.rs`, Recycle Bin in `space_win.rs` | `duplicates.js` (texts inside), `duplicates.css` |
 | Drivers | `drivers.rs` | `drivers.js` (texts inside), `drivers.css` |
 | Hardware, sensors, benchmarks | `info.rs`, `sensors.rs`, `bench.rs`, `winapi.rs` | `hardware.js`, `brands.js` |
 | Window, menu, texts | `main.rs`, `portable.rs`, `updater.rs` | `app.js`, `common.js`, `i18n.js`, `style.css`, `skale.css` |
@@ -74,6 +75,23 @@ scanned folders are kept in `recent` in the settings. `recycle` sends a selectio
 with `SHFileOperationW`; permanent deletion goes through the same `force_delete.rs` as Force Delete
 (one copy now), and only accepts items inside the scanned folder. Afterwards `Tree::forget` takes
 what is gone out of the totals, so the page does not need a rescan.
+
+Duplicate finder: `duplicates.rs` scans up to 250,000 entries in a local folder, partitions
+nonempty files by size, hashes a 128 KiB prefix, then hashes full SHA-256 for matching
+candidates. The native snapshot retains file identities and timestamps. A single operation
+guard serializes scans/deletion; cancellation invalidates the previous snapshot. Commands are
+`scan_duplicates`, `cancel_duplicates` and `recycle_duplicates`; progress uses
+`duplicates-progress`. Deletion accepts snapshot IDs and file IDs rather than arbitrary paths,
+validates the whole selection, requires a survivor per group and rechecks identity, full hash
+and bytes. Guarded readers pin parent directories and block writes; the surviving copy also
+blocks deletion while the group is processed. Only a target being sent to the shell allows
+delete sharing. Recycling uses Windows' path-based shell API, so this is not a guarantee against
+an adversarial process concurrently replacing that target path. Failed/cancelled removals are
+reported separately. Empty, protected, hard-linked, reparse and offline-cloud files are excluded.
+The UI paginates groups, offers opt-in extra-copy selection (up to 5,000), and confirms paths.
+Run focused tests with `cargo test --manifest-path src-tauri/Cargo.toml --release --locked duplicates::`.
+The ignored `recycles_fixture_through_windows` test uses only disposable test copies and the
+real Recycle Bin; all other duplicate tests use a rename stub and do not touch the Bin.
 
 Drivers: `drivers.rs` reads `Win32_PnPSignedDriver` and the devices with a
 `ConfigManagerErrorCode` through WMI (a few seconds; the page loads it in the background at start so

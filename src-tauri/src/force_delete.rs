@@ -332,6 +332,55 @@ fn same_entry(a: &FileInfo, b: &FileInfo) -> bool {
         && (a.attributes & DIRECTORY != 0
             || (a.written == b.written && a.size_high == b.size_high && a.size_low == b.size_low))
 }
+
+// The duplicate finder shares the same path/identity checks as reviewed deletion.
+// Keep ancestors pinned, reject cloud placeholders and hard links, and deny writes
+// while reading. The shell needs FILE_SHARE_DELETE only on the copy being recycled.
+#[derive(Clone)]
+pub(crate) struct DuplicateStamp(FileInfo);
+
+pub(crate) struct DuplicateRead {
+    pub file: fs::File,
+    pub stamp: DuplicateStamp,
+    _parents: Vec<Handle>,
+}
+
+impl DuplicateStamp {
+    pub fn bytes(&self) -> u64 {
+        ((self.0.size_high as u64) << 32) | self.0.size_low as u64
+    }
+}
+
+pub(crate) fn read_duplicate(path: &Path, expected: Option<&DuplicateStamp>, recycle: bool) -> Result<DuplicateRead, String> {
+    use std::os::windows::io::FromRawHandle;
+    if protected(path) { return Err("protectedPath".into()); }
+    let parents = pin_parents(path)?;
+    let handle = open(path, 0x80000000 | READ_ATTR, if recycle { 5 } else { 1 })?;
+    let current = info(&handle)?;
+    if current.attributes & (REPARSE | DIRECTORY | 0x1000 | 0x40000 | 0x400000) != 0 {
+        return Err("reparsePoint".into());
+    }
+    if current.links != 1 { return Err("hardLink".into()); }
+    if expected.is_some_and(|s| !same_entry(&s.0, &current)) {
+        return Err("selectionChanged".into());
+    }
+    if protected(&final_path(&handle)?) { return Err("protectedPath".into()); }
+    let file = unsafe { fs::File::from_raw_handle(handle.0 as *mut c_void) };
+    std::mem::forget(handle);
+    Ok(DuplicateRead { file, stamp: DuplicateStamp(current), _parents: parents })
+}
+
+pub(crate) struct DuplicateDirectory { _parents: Vec<Handle>, _directory: Handle }
+
+pub(crate) fn duplicate_directory(path: &Path) -> Result<DuplicateDirectory, String> {
+    let parents = pin_parents(path)?;
+    let directory = open(path, READ_ATTR | 1, 3)?;
+    let current = info(&directory)?;
+    if current.attributes & REPARSE != 0 || current.attributes & DIRECTORY == 0 {
+        return Err("reparsePoint".into());
+    }
+    Ok(DuplicateDirectory { _parents: parents, _directory: directory })
+}
 fn snapshot(path: &Path, entries: &mut Vec<Entry>, depth: usize) -> Result<(), String> {
     if entries.len() >= MAX_ENTRIES || depth > 64 {
         return Err("tooManyFiles".into());
