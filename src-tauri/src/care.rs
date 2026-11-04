@@ -106,6 +106,11 @@ pub fn set_startup(id: String, enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn remove_startup(id: String, command: String) -> Result<startup::Removed, String> {
+    tauri::async_runtime::spawn_blocking(move || startup::remove(&id, &command)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn list_apps() -> Vec<apps::App> {
     tauri::async_runtime::spawn_blocking(apps::list).await.unwrap_or_default()
 }

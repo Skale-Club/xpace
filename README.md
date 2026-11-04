@@ -185,6 +185,15 @@ own entry stays, so you can turn it back on anytime, here or in Task Manager. Th
 supported Run registry entries and Startup folders; it does not enumerate every service or scheduled
 task.
 
+Each Startup row also has **Remove**. After confirmation, Xpace backs up the selected
+registry value (including its approval flag), or the individual file in the Startup
+folder, to `Data/startup-backup`, then removes only that entry. Registry entries that
+changed since the list was loaded are kept. Startup files use the same handle-based
+identity and link protections as reviewed deletion. The installed program stays in
+place. All-user entries require administrator rights. Programs can recreate startup
+entries through their own preferences or installers; services and scheduled tasks
+are outside this list.
+
 ## What the health score means
 
 The 0–100 score is a heuristic based on the checks in the overview. It is not a benchmark, antivirus

@@ -17,7 +17,10 @@ if (require.main === module) {
     const app = config.productName;
     const slug = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8')).name;
     const signature = fs.readFileSync(path.join(dir, `${app}.exe.sig`), 'utf8');
-    const manifest = create({ version: config.version, url: `https://github.com/Skale-Club/${slug}/releases/download/v${config.version}/${app}.exe`, signature, notes: 'Internal downloads and signed portable updates. Settings and app data are preserved.' });
+    const sections = fs.readFileSync(path.join(__dirname, '../CHANGELOG.md'), 'utf8').split(/^## /m);
+    const release = sections.find(section => section.startsWith(`${config.version} `));
+    const notes = release ? release.split('\n').slice(1).join('\n').trim() : 'Signed portable update. Settings and app data are preserved.';
+    const manifest = create({ version: config.version, url: `https://github.com/Skale-Club/${slug}/releases/download/v${config.version}/${app}.exe`, signature, notes });
     fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
     console.log(`Created signed update feed for ${app} ${manifest.version}`);
   } catch (error) { console.error(error.message); process.exitCode = 1; }

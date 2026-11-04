@@ -22,6 +22,8 @@ let selected = null;      // Set of category ids, filled from defaults after the
 let appsQuery = '';
 let appsSort = 'size';
 let startupSort = 'name';
+let startupBusy = false;
+let lastStartupRemoval = null;
 let progress = null;      // last "scan-progress" / "clean-progress" event, with its kind
 
 function since(seconds) {
@@ -289,27 +291,55 @@ function renderStartup() {
       : startupSort === 'location' ? (LOCATIONS.indexOf(a.location) - LOCATIONS.indexOf(b.location)) || byName(a, b)
         : byName(a, b));
   const rows = list.map((s) => {
-    const blocked = s.admin && !admin;
+    const blocked = (s.admin && !admin) || startupBusy;
     return `<div class="item with-icon">${itemIcon('startup', s.id, s.name)}<div><div class="name">${esc(s.name)}</div><div class="cmd" title="${esc(s.command)}">${esc(s.command)}</div></div>` +
       `<span class="tag">${esc(t(`loc_${s.location}`))}</span>` +
-      `<button class="switch${s.enabled ? ' on' : ''}" data-toggle="${esc(s.id)}"${blocked ? ` disabled title="${esc(t('needsAdmin'))}"` : ''}></button></div>`;
+      `<div class="startup-actions"><button class="switch${s.enabled ? ' on' : ''}" role="switch" aria-checked="${s.enabled}" aria-label="${esc(t('startupToggle', { name: s.name }))}" data-toggle="${esc(s.id)}"${blocked ? ' disabled' : ''}></button>` +
+      `<button class="btn small startup-remove" data-startup-remove="${esc(s.id)}" aria-label="${esc(t('startupRemoveLabel', { name: s.name }))}"${blocked ? ` disabled${s.admin && !admin ? ` title="${esc(t('needsAdmin'))}"` : ''}` : ''}>${esc(t('startupRemove'))}</button></div></div>`;
   }).join('');
   const banner = startup.some((s) => s.admin) ? adminBanner(t('adminStartup')) : '';
   pageEl.innerHTML =
     `<div class="toolbar"><b class="grow">${esc(t('startupSummary', { on, total: startup.length }))}</b>` +
     `<select id="startup-sort" class="sel">` +
     ['name', 'status', 'location'].map((s) => `<option value="${s}"${s === startupSort ? ' selected' : ''}>${esc(t(`sort${s[0].toUpperCase()}${s.slice(1)}`))}</option>`).join('') +
-    `</select><button class="btn" data-action="refresh-startup">${esc(t('refresh'))}</button></div>` +
-    banner + `<div class="card">${rows}</div><p class="note">${esc(t('startupNote'))}</p>`;
+    `</select><button class="btn" data-action="refresh-startup"${startupBusy ? ' disabled' : ''}>${esc(t('refresh'))}</button></div>` +
+    banner + (lastStartupRemoval ? `<div class="card result" role="status"><b>${esc(t('startupRemoved', { name: lastStartupRemoval.name }))}</b>` +
+      `<p class="note startup-backup">${esc(t('startupBackup', { path: lastStartupRemoval.backup }))}</p>` +
+      (lastStartupRemoval.warning ? `<p class="note">${esc(t('startupApprovalWarning'))}</p>` : '') + '</div>' : '') +
+    `<div class="card">${rows || `<p class="note">${esc(t('startupNone'))}</p>`}</div><p class="note">${esc(t('startupNote'))}</p>`;
   $('startup-sort').addEventListener('change', (e) => { startupSort = e.target.value; render(); });
 }
 
 async function toggleStartup(id) {
+  if (startupBusy) return;
   const item = startup.find((s) => s.id === id);
-  if (!item) return;
-  const ok = await attempt(() => invoke('set_startup', { id, enabled: !item.enabled }).then(() => true));
-  if (ok) startup = await invoke('list_startup');
-  render();
+  if (!item || (item.admin && !admin)) return;
+  startupBusy = true; repaintPage('startup')();
+  try {
+    await invoke('set_startup', { id, enabled: !item.enabled });
+    await reloadStartup();
+  } catch (e) { toast(t('failed', { error: e })); }
+  finally { startupBusy = false; repaintPage('startup')(); }
+}
+
+async function removeStartup(id) {
+  if (startupBusy) return;
+  const item = startup?.find((s) => s.id === id);
+  if (!item || (item.admin && !admin)) return;
+  startupBusy = true; repaintPage('startup')();
+  try {
+    const answer = confirmBox(t('startupConfirmRemove', { name: item.name }), t('startupConfirmRemoveText') + '\n\n' + item.command, t('startupRemove'), true);
+    $('modal-cancel').focus();
+    if (!await answer) return;
+    const result = await invoke('remove_startup', { id, command: item.command });
+    lastStartupRemoval = { name: item.name, ...result };
+    await reloadStartup();
+    await refreshStatus();
+  } catch (e) {
+    const key = `startupError_${e}`;
+    const shared = `fdError_${e}`;
+    toast(t('failed', { error: I18N.en.ui[key] ? t(key) : I18N.en.ui[shared] ? t(shared) : e }));
+  } finally { startupBusy = false; repaintPage('startup')(); }
 }
 
 // ---------- apps ----------
@@ -395,10 +425,11 @@ pageEl.addEventListener('change', (e) => {
 });
 
 pageEl.addEventListener('click', async (e) => {
-  const el = e.target.closest('[data-action], [data-toggle], [data-uninstall], [data-tool], [data-fd]');
+  const el = e.target.closest('[data-action], [data-toggle], [data-startup-remove], [data-uninstall], [data-tool], [data-fd]');
   if (!el || el.disabled) return;
   if (el.dataset.fd) return window.XcareForceDelete.act(el.dataset.fd, Number(el.dataset.index));
   if (el.dataset.toggle) return toggleStartup(el.dataset.toggle);
+  if (el.dataset.startupRemove) return removeStartup(el.dataset.startupRemove);
   if (el.dataset.uninstall) return uninstall(el.dataset.uninstall);
   if (el.dataset.tool) return attempt(() => invoke('run_tool', { tool: el.dataset.tool }));
   const action = el.dataset.action;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1 — 2026-11-04
+
+- Startup: Remove button per entry, with confirmation, backup and refresh after removal.
+- Keep installed programs and other startup entries; preserve changed entries and
+  protect linked files. All-user removal requires administrator access.
+- English, Portuguese and Spanish text, with native and frontend removal tests.
+
 ## 0.2.0 — 2026-11-04
 
 - Internal signed downloads and updates through a stable per-app manifest endpoint.

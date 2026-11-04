@@ -205,6 +205,7 @@ fn main() {
             care::clean_junk,
             care::list_startup,
             care::set_startup,
+            care::remove_startup,
             care::list_apps,
             care::list_icons,
             care::uninstall_app,

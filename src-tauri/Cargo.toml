@@ -1,6 +1,6 @@
 [package]
 name = "xpace"
-version = "0.2.0"
+version = "0.2.1"
 description = "Xpace: portable PC care, disk space, drivers and system information"
 edition = "2021"
 

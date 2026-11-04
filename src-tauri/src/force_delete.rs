@@ -339,6 +339,12 @@ fn same_entry(a: &FileInfo, b: &FileInfo) -> bool {
 #[derive(Clone)]
 pub(crate) struct DuplicateStamp(FileInfo);
 
+/// Startup keeps a verified copy before removing an individual startup file.
+/// Reuse handle-based identity checks; never follow a shortcut's target.
+pub(crate) fn delete_backed_up_file(path: &Path, stamp: &DuplicateStamp) -> Result<(), String> {
+    delete_entry(&Entry { path: path.to_path_buf(), info: stamp.0 })
+}
+
 pub(crate) struct DuplicateRead {
     pub file: fs::File,
     pub stamp: DuplicateStamp,

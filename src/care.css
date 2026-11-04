@@ -61,6 +61,9 @@
 .item .meta { color: var(--muted); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .item > div { min-width: 0; }
 .item.with-icon { grid-template-columns: 28px 1fr auto auto; }
+.startup-actions { display: flex; align-items: center; gap: 12px; }
+.startup-remove:hover { color: var(--bad); border-color: var(--bad); }
+.startup-backup { overflow-wrap: anywhere; }
 
 /* a program's or category's own icon; its first letter when it has none */
 .app-icon { width: 28px; height: 28px; flex: none; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45)); }
