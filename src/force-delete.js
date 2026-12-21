@@ -17,7 +17,7 @@ window.XcareForceDelete = (() => {
     if (preview) {
       const processes = preview.blockers.map((p) => `<div class="fd-process"><div><b>${esc(p.name || t('fdUnknownApp'))}</b>` +
         `<span class="note">PID ${p.pid}</span></div><span class="fd-status ${p.canTerminate ? 'warn' : ''}">${esc(t(p.canTerminate ? 'fdCanClose' : 'fdProtectedApp'))}</span></div>`).join('');
-      details = `<section class="card fd-review" aria-label="${esc(t('fdReview'))}"><div class="row-between"><h3>${esc(t('fdReview'))}</h3>` +
+      details = `<section class="card fd-review" aria-label="${esc(t('fdReview'))}"><div class="row-between"><h3 class="silk">${esc(t('fdReview'))}</h3>` +
         `<span class="fd-status">${esc(t('fdReady'))}</span></div>` + pathList(preview.paths) +
         `<div class="fd-facts"><span><b>${num(preview.files)}</b>${esc(t('fdFiles'))}</span><span><b>${num(preview.folders)}</b>${esc(t('fdFolders'))}</span><span><b>${esc(bytes(preview.bytes))}</b>${esc(t('fdSize'))}</span></div>` +
         `<h4>${esc(t('fdBlockingApps'))}</h4>` + (preview.blockerError ? `<p class="fd-warning">${esc(t('fdDetectionFailed'))} ${esc(preview.blockerError)}</p>` :
@@ -29,14 +29,14 @@ window.XcareForceDelete = (() => {
         `<p class="note">${esc(t('fdSnapshotNote'))}</p></section>`;
     }
     if (result) {
-      details += `<section class="card fd-result" role="status"><h3>${esc(t('fdResult'))}</h3>` +
+      details += `<section class="card fd-result" role="status"><h3 class="silk">${esc(t('fdResult'))}</h3>` +
         `<p>${esc(t('fdResultCounts', { deleted: num(result.deleted), scheduled: num(result.scheduled), failed: num(result.failed), closed: num(result.closed) }))}</p>` +
         (result.scheduled ? `<p class="fd-warning">${esc(t('fdScheduledNote'))}</p>` : '') +
         (result.failed ? `<details open><summary>${esc(t('fdFailures'))}</summary><ul class="fd-errors">${result.errors.map((e) => `<li><b>${esc(e.path)}</b><span>${esc(issue(e.error))}</span></li>`).join('')}</ul>` +
           (result.failed > result.errors.length ? `<p class="note">${esc(t('fdErrorLimit'))}</p>` : '') + '</details>' : '') + `</section>`;
     }
     target.innerHTML = `<div class="fd-intro"><span class="fd-symbol">${svg(ICONS.forceDelete)}</span><div><h2>${esc(t('fdHeading'))}</h2><p>${esc(t('fdIntro'))}</p></div></div>` +
-      `<section class="card fd-selection"><div class="row-between"><h3>${esc(t('fdSelection'))}</h3><span class="note">${esc(t('fdLimit'))}</span></div>` +
+      `<section class="card fd-selection"><div class="row-between"><h3 class="silk">${esc(t('fdSelection'))}</h3><span class="note">${esc(t('fdLimit'))}</span></div>` +
       `<div class="fd-drop" id="fd-drop" aria-busy="${working}"><b>${esc(t(working ? 'fdWorking' : 'fdDrop'))}</b><span>${esc(t('fdDropHint'))}</span>` +
       `<div class="toolbar"><button class="btn primary" data-fd="files"${disabled}>${esc(t('fdChooseFiles'))}</button><button class="btn" data-fd="folder"${disabled}>${esc(t('fdChooseFolder'))}</button></div></div>` +
       `<label class="note" for="fd-path">${esc(t('fdPathLabel'))}</label><div class="toolbar fd-path-input"><input class="field" id="fd-path" value="${esc(draft)}" placeholder="C:\\Users\\…" spellcheck="false"${disabled}>` +

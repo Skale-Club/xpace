@@ -32,9 +32,10 @@ fn care_tools() -> Vec<Tool> {
         Tool::new(
             "status",
             "The system drive's free and total bytes, uptime in seconds, memory load in percent, \
-             Recycle Bin bytes, unhealthy drives, and whether this runs as administrator.",
+             Recycle Bin bytes, unhealthy drives, diskHealth coverage/state, and administrator status. \
+             memoryLoad is null when the Windows memory reading is unavailable.",
             mcp::no_input(),
-            |_| Ok(json!(care::read_status(apart(care::unhealthy_disks)?))),
+            |_| Ok(json!(care::read_status(apart(care::disk_health)?))),
         ),
         Tool::new(
             "junk_files",

@@ -5,7 +5,7 @@
 //! Listing needs no administrator rights. Installing does, and creates a
 //! restore point first; backing up all drivers does too (pnputil).
 
-use crate::{info::cim_date, portable, win};
+use crate::{info::cim_date, storage, win};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::os::windows::process::CommandExt;
@@ -289,7 +289,7 @@ extern "system" {
     fn GetLocalTime(time: *mut SystemTime);
 }
 
-/// Copies every third-party driver package to Data\driver-backup\<date-time>
+/// Copies every third-party driver package to the user app-data driver-backup/<date-time> directory
 /// with pnputil, so they can be put back after reinstalling Windows.
 pub fn backup() -> Result<String, String> {
     if !win::is_admin() {
@@ -298,7 +298,7 @@ pub fn backup() -> Result<String, String> {
     let mut now = SystemTime::default();
     unsafe { GetLocalTime(&mut now) };
     let name = format!("{:04}-{:02}-{:02} {:02}{:02}", now.year, now.month, now.day, now.hour, now.minute);
-    let dir: PathBuf = portable::data_dir().join("driver-backup").join(name);
+    let dir: PathBuf = storage::data_dir().join("driver-backup").join(name);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let status = Command::new("pnputil.exe")
         .arg("/export-driver")

@@ -82,7 +82,7 @@ pub fn trim_list(value: &mut Value, key: &str, limit: usize) {
 /// What every app answers to `app_info`: where it runs and its settings.
 fn app_info(name: &str, settings_file: &str) -> Value {
     let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_default();
-    let data = crate::portable::exe_dir().join("Data");
+    let data = crate::storage::data_dir();
     let settings = std::fs::read_to_string(data.join(settings_file))
         .ok()
         .and_then(|text| serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok());

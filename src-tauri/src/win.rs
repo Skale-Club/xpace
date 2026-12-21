@@ -65,8 +65,9 @@ pub fn shell(verb: &str, file: &str, params: &str) -> bool {
 }
 
 /// Physical memory in use, in percent.
-pub fn memory_load() -> u32 {
-    crate::winapi::memory_status().load
+pub fn memory_load() -> Option<u32> {
+    let memory = crate::winapi::memory_status();
+    (memory.total_phys > 0 && memory.load <= 100).then_some(memory.load)
 }
 
 pub fn uptime_seconds() -> u64 {

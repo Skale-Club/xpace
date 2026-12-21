@@ -6,7 +6,7 @@
 use crate::{apps, cleaner, force_delete, icons, power, startup, win};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, atomic::{AtomicBool, Ordering}};
 use tauri::{AppHandle, Emitter, Manager};
 use wmi::{COMLibrary, Variant, WMIConnection};
 
@@ -15,8 +15,9 @@ pub struct Care {
     force_delete: force_delete::Service,
     /// Files found by the last scan, per category; cleaning deletes only these.
     scanned: Mutex<HashMap<String, cleaner::Files>>,
-    /// Drives Windows reports as not healthy; None until the startup check ends.
-    unhealthy_disks: Mutex<Option<Vec<String>>>,
+    /// Last provider evidence, including pending and incomplete coverage.
+    disk_health: Mutex<DiskHealth>,
+    checking_disks: AtomicBool,
 }
 
 #[derive(Serialize, Default)]
@@ -27,12 +28,13 @@ pub struct Status {
     free: u64,
     total: u64,
     uptime: u64,
-    memory_load: u32,
+    memory_load: Option<u32>,
     recycle_bin: u64,
     unhealthy_disks: Vec<String>,
+    disk_health: DiskHealth,
 }
 
-pub fn read_status(unhealthy_disks: Vec<String>) -> Status {
+pub fn read_status(disk_health: DiskHealth) -> Status {
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
     let (free, total) = win::disk_space(&format!("{drive}\\")).unwrap_or((0, 0));
     Status {
@@ -43,31 +45,22 @@ pub fn read_status(unhealthy_disks: Vec<String>) -> Status {
         uptime: win::uptime_seconds(),
         memory_load: win::memory_load(),
         recycle_bin: win::recycle_bin().0,
-        unhealthy_disks,
+        unhealthy_disks: disk_health.problems.clone(),
+        disk_health,
     }
 }
 
 #[tauri::command]
-pub async fn get_status(app: AppHandle) -> Status {
+pub async fn get_status(app: AppHandle, refresh_health: Option<bool>) -> Result<Status, String> {
+    if refresh_health == Some(true) { check_disks(app.clone()); }
     tauri::async_runtime::spawn_blocking(move || {
-        let care = app.state::<Care>();
-        // The drive check starts with the app; wait for it (up to 5 s) so the
-        // first overview does not call a failing drive healthy.
-        for _ in 0..50 {
-            if care.unhealthy_disks.lock().unwrap().is_some() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        let unhealthy_disks = care.unhealthy_disks.lock().unwrap().clone().unwrap_or_default();
-        read_status(unhealthy_disks)
-    })
-    .await
-    .unwrap_or_default()
+        let health = app.state::<Care>().disk_health.lock().unwrap().clone();
+        read_status(health)
+    }).await.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub async fn scan_junk(app: AppHandle) -> Vec<cleaner::Found> {
+pub async fn scan_junk(app: AppHandle) -> Result<Vec<cleaner::Found>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (found, lists) = cleaner::scan(win::is_admin(), &mut |p| {
             let _ = app.emit("scan-progress", p);
@@ -76,7 +69,7 @@ pub async fn scan_junk(app: AppHandle) -> Vec<cleaner::Found> {
         found
     })
     .await
-    .unwrap_or_default()
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -221,38 +214,114 @@ pub fn is_admin() -> bool {
     win::is_admin()
 }
 
-/// Drives Windows' storage management reports as Warning (1) or Unhealthy (2).
-pub fn unhealthy_disks() -> Vec<String> {
-    let Ok(com) = COMLibrary::new() else { return Vec::new() };
-    let Ok(con) = WMIConnection::with_namespace_path("ROOT\\Microsoft\\Windows\\Storage", com) else {
-        return Vec::new();
-    };
-    let rows: Vec<HashMap<String, Variant>> =
-        con.raw_query("SELECT FriendlyName, HealthStatus FROM MSFT_PhysicalDisk").unwrap_or_default();
-    rows.iter()
-        .filter(|r| {
-            let code = match r.get("HealthStatus") {
-                Some(Variant::UI1(v)) => *v as i64,
-                Some(Variant::UI2(v)) => *v as i64,
-                Some(Variant::UI4(v)) => *v as i64,
-                Some(Variant::I2(v)) => *v as i64,
-                Some(Variant::I4(v)) => *v as i64,
-                _ => 0,
-            };
-            code == 1 || code == 2
-        })
-        .filter_map(|r| match r.get("FriendlyName") {
-            Some(Variant::String(s)) => Some(s.clone()),
-            _ => None,
-        })
-        .collect()
+/// Evidence from the Windows storage provider. Empty/failed/unknown reads are
+/// never represented as a successful all-clear.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskHealth {
+    state: &'static str,
+    checked: usize,
+    unknown: usize,
+    critical: bool,
+    problems: Vec<String>,
 }
 
-/// WMI needs its own COM thread, so the drive check runs once in the
-/// background and always records a result, even an empty one.
+impl Default for DiskHealth {
+    fn default() -> Self {
+        Self { state: "pending", checked: 0, unknown: 0, critical: false, problems: Vec::new() }
+    }
+}
+
+fn health_code(value: Option<&Variant>) -> Option<i64> {
+    match value {
+        Some(Variant::UI1(v)) => Some(*v as i64),
+        Some(Variant::UI2(v)) => Some(*v as i64),
+        Some(Variant::UI4(v)) => Some(*v as i64),
+        Some(Variant::I2(v)) => Some(*v as i64),
+        Some(Variant::I4(v)) => Some(*v as i64),
+        _ => None,
+    }
+}
+
+fn classify_disks(rows: &[HashMap<String, Variant>]) -> DiskHealth {
+    let mut health = DiskHealth::default();
+    for (index, row) in rows.iter().enumerate() {
+        match health_code(row.get("HealthStatus")) {
+            Some(code @ 0..=2) => {
+                health.checked += 1;
+                if code != 0 {
+                    health.critical |= code == 2;
+                    let name = match row.get("FriendlyName") {
+                        Some(Variant::String(name)) if !name.trim().is_empty() => name.clone(),
+                        _ => format!("Physical disk {}", index + 1),
+                    };
+                    health.problems.push(name);
+                }
+            }
+            _ => health.unknown += 1,
+        }
+    }
+    health.state = if health.checked == 0 { "unavailable" }
+        else if health.unknown > 0 { "partial" } else { "ready" };
+    health
+}
+
+pub fn disk_health() -> DiskHealth {
+    let unavailable = || classify_disks(&[]);
+    let Ok(com) = COMLibrary::new() else { return unavailable() };
+    let Ok(con) = WMIConnection::with_namespace_path("ROOT\\Microsoft\\Windows\\Storage", com) else {
+        return unavailable();
+    };
+    match con.raw_query::<HashMap<String, Variant>>("SELECT FriendlyName, HealthStatus FROM MSFT_PhysicalDisk") {
+        Ok(rows) => classify_disks(&rows),
+        Err(_) => unavailable(),
+    }
+}
+
+/// Query without blocking the overview; publish pending and final evidence.
 pub fn check_disks(app: AppHandle) {
+    if app.state::<Care>().checking_disks.swap(true, Ordering::SeqCst) { return; }
+    let pending = DiskHealth::default();
+    *app.state::<Care>().disk_health.lock().unwrap() = pending.clone();
+    let _ = app.emit("drive-health", pending);
     std::thread::spawn(move || {
-        let result = unhealthy_disks();
-        *app.state::<Care>().unhealthy_disks.lock().unwrap() = Some(result);
+        let result = disk_health();
+        let care = app.state::<Care>();
+        *care.disk_health.lock().unwrap() = result.clone();
+        let _ = app.emit("drive-health", result);
+        // Publish before allowing another request, so an older result cannot
+        // overtake the next request's pending event.
+        care.checking_disks.store(false, Ordering::SeqCst);
     });
+}
+
+#[cfg(test)]
+mod diagnosis_tests {
+    use super::*;
+    fn disk(code: Option<u16>) -> HashMap<String, Variant> {
+        let mut row = HashMap::new();
+        if let Some(code) = code { row.insert("HealthStatus".into(), Variant::UI2(code)); }
+        row
+    }
+    #[test]
+    fn empty_unknown_and_missing_health_are_not_healthy() {
+        assert_eq!(classify_disks(&[]).state, "unavailable");
+        let health = classify_disks(&[disk(Some(5)), disk(None)]);
+        assert_eq!((health.state, health.checked, health.unknown), ("unavailable", 0, 2));
+    }
+    #[test]
+    fn partial_coverage_does_not_become_an_all_clear() {
+        let health = classify_disks(&[disk(Some(0)), disk(Some(5))]);
+        assert_eq!((health.state, health.checked, health.unknown), ("partial", 1, 1));
+    }
+    #[test]
+    fn warning_and_unhealthy_are_distinct_and_keep_missing_names_visible() {
+        let warning = classify_disks(&[disk(Some(1))]);
+        assert!(!warning.critical && warning.problems.len() == 1);
+        let critical = classify_disks(&[disk(Some(2))]);
+        assert!(critical.critical && critical.problems.len() == 1);
+        let healthy = classify_disks(&[disk(Some(0))]);
+        assert_eq!(healthy.state, "ready");
+        assert!(healthy.problems.is_empty());
+    }
 }

@@ -114,7 +114,7 @@ addTexts({
     const bar = $('selbar');
     bar.hidden = !selected.size;
     if (!selected.size) return;
-    bar.innerHTML = `<span class="sel-count"><b>${esc(t('dupSelectedTotal', { n: num(selected.size), size: bytes(selectionBytes()) }))}</b></span>` +
+    bar.innerHTML = `<span class="readout sel-count"><b>${esc(t('dupSelectedTotal', { n: num(selected.size), size: bytes(selectionBytes()) }))}</b></span>` +
       `<button class="btn small" data-dup="clear"${mode ? ' disabled' : ''}>${esc(t('dupClear'))}</button>` +
       `<button class="btn primary small" data-dup="recycle"${mode ? ' disabled' : ''}>${esc(t('dupRecycle'))}</button>`;
   }
@@ -142,7 +142,7 @@ addTexts({
     target.innerHTML = groups.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((g) => {
       const count = g.files.reduce((n, f) => n + Number(selected.has(f.id)), 0);
       return `<section class="card dup-group"><header><div><h3>${esc(name(g.files[0].path))}</h3><span class="note">${esc(t('dupGroup', { n: num(g.files.length), size: bytes(g.size) }))}</span></div>` +
-        `<span class="dup-waste">${esc(t('dupWaste', { size: bytes(g.size * (g.files.length - 1)) }))}</span></header>` +
+        `<span class="readout dup-waste">${esc(t('dupWaste', { size: bytes(g.size * (g.files.length - 1)) }))}</span></header>` +
         g.files.map((f) => {
           const picked = selected.has(f.id), last = !picked && count === g.files.length - 1;
           return `<div class="dup-file${picked ? ' picked' : ''}"><label title="${esc(last ? t('dupKeeper') : f.path)}">` +

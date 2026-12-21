@@ -42,7 +42,7 @@ const ICONS = {
 const PLACE_ICONS = { profile: 'home', desktop: 'monitor', documents: 'file', downloads: 'download', pictures: 'image', videos: 'film', music: 'music', appdata: 'folder', programs: 'package' };
 
 /** Treemap colours for folders, largest first; files share one muted tone. */
-const PALETTE = ['#5173d6', '#3dd68c', '#c792ea', '#f5c451', '#4fd1e8', '#ff8a4c', '#8fa9ee', '#ff5468'];
+const PALETTE = [getComputedStyle(document.documentElement).getPropertyValue('--signal').trim(), '#3dd68c', '#c792ea', '#f5c451', '#4fd1e8', '#ff8a4c', getComputedStyle(document.documentElement).getPropertyValue('--brand-soft').trim(), '#ff5468'];
 
 let sub = 'drives';     // which of the four pages, by its Xpace name
 let drives = null;
@@ -164,7 +164,7 @@ function renderSelbar() {
   if (!show) return;
   const size = [...picked.values()].reduce((a, b) => a + b, 0);
   const off = deleting ? ' disabled' : '';
-  bar.innerHTML = `<span class="sel-count">${svg(ICONS.trash)}<b>${esc(t('selected', { n: count(picked.size), size: bytes(size) }))}</b></span>
+  bar.innerHTML = `<span class="readout sel-count">${svg(ICONS.trash)}<b>${esc(t('selected', { n: count(picked.size), size: bytes(size) }))}</b></span>
     <button class="btn ghost small" data-act="unpick"${off}>${esc(t('clearSel'))}</button>
     <button class="btn small" data-act="forever"${off}>${esc(t('forever'))}</button>
     <button class="btn primary small" data-act="bin"${off}>${svg(ICONS.trash)}${esc(t('toBin'))}</button>`;
@@ -626,6 +626,14 @@ function childRows(id, depth) {
   return out;
 }
 
+function sizeColumns(key, minimums) {
+  window.XpaceTableColumns.attach($('sp-body').querySelector('table.grid'), key, {
+    minimums,
+    label: (column) => t('resizeColumn', { column }),
+    barLabel: t('sizeBar'),
+  });
+}
+
 function renderFolders() {
   const root = listings.get(0);
   const sel = listings.get(selected) || root;
@@ -644,6 +652,7 @@ function renderFolders() {
       <thead><tr><th>${esc(t('name'))}</th><th>${esc(t('size'))}</th><th></th><th>${esc(t('share'))}</th><th>${esc(t('filesCol'))}</th><th>${esc(t('foldersCol'))}</th><th>${esc(t('modified'))}</th></tr></thead>
       <tbody>${folderRow(root.folder, root.folder.size, root.path, 0)}${expanded.has(0) ? childRows(0, 1) : ''}</tbody>
     </table>`;
+  sizeColumns('folders', [160, 76, 48, 88, 68, 68, 100]);
   paintSelection(sel);
 }
 
@@ -772,6 +781,7 @@ async function renderFiles() {
     <colgroup><col style="width:34%"><col style="width:96px"><col><col style="width:96px"></colgroup>
     <thead><tr><th>${esc(t('name'))}</th><th>${esc(t('size'))}</th><th class="left">${esc(t('path'))}</th><th>${esc(t('modified'))}</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
+  sizeColumns('files', [160, 76, 160, 100]);
 }
 
 async function renderTypes() {
@@ -799,6 +809,7 @@ async function renderTypes() {
     <colgroup><col><col style="width:96px"><col style="width:180px"><col style="width:90px"><col style="width:96px"></colgroup>
     <thead><tr><th>${esc(t('type'))}</th><th>${esc(t('size'))}</th><th></th><th>${esc(t('ofTotal'))}</th><th>${esc(t('filesCol'))}</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
+  sizeColumns('types', [160, 76, 48, 88, 68]);
 }
 
 // ---------- CSV export ----------

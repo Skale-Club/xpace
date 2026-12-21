@@ -1,5 +1,5 @@
-//! Self-update from GitHub Releases, for a portable exe. It is the same file
-//! in every Skale app: change it in one and copy it to the others.
+//! Self-update from GitHub Releases, for the installed per-user executable.
+//! Update payloads replace only this binary; the NSIS installer owns registration.
 //!
 //! `start` checks the app's repository now and every six hours. When the
 //! latest release is newer than this build, its exe is downloaded in the
@@ -10,8 +10,8 @@
 //! Swapping: Windows lets a running exe be renamed, so `apply` renames this exe
 //! to `<name>.old.exe` and puts the new file in its place. It runs when the app
 //! exits, or from `restart`, which also starts the new copy with
-//! `--updated-from <pid>`. The next start deletes `<name>.old.exe`. The `Data\`
-//! folder is left alone.
+//! `--updated-from <pid>`. The next start deletes `<name>.old.exe`. User data in LocalAppData
+//! is left alone; startup synchronizes the installed-app version.
 
 use base64::Engine as _;
 use minisign_verify::{PublicKey, Signature};
@@ -102,7 +102,7 @@ fn https(url: &str) -> Result<(), String> {
 }
 
 fn source() -> Result<String, String> {
-    let path = crate::portable::data_dir().join("update-source.json");
+    let path = crate::storage::data_dir().join("update-source.json");
     let url = match std::fs::read_to_string(&path) {
         Ok(text) => {
             serde_json::from_str::<Source>(&text)

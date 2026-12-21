@@ -290,7 +290,7 @@ pub fn save_export(name: String, csv: String) -> Result<String, String> {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
         .collect();
-    let dir = crate::portable::data_dir().join("exports");
+    let dir = crate::storage::data_dir().join("exports");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{safe}.csv"));
     // BOM so Excel reads the names as UTF-8.

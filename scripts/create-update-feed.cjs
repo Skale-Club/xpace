@@ -1,4 +1,4 @@
-// Release manifest consumed by the portable app, hosted beside its signed exe.
+// Release manifest consumed by the installed app, hosted beside its signed exe.
 const fs = require('node:fs');
 const path = require('node:path');
 function create({ version, url, signature, notes = '' }) {
@@ -19,7 +19,7 @@ if (require.main === module) {
     const signature = fs.readFileSync(path.join(dir, `${app}.exe.sig`), 'utf8');
     const sections = fs.readFileSync(path.join(__dirname, '../CHANGELOG.md'), 'utf8').split(/^## /m);
     const release = sections.find(section => section.startsWith(`${config.version} `));
-    const notes = release ? release.split('\n').slice(1).join('\n').trim() : 'Signed portable update. Settings and app data are preserved.';
+    const notes = release ? release.split('\n').slice(1).join('\n').trim() : 'Signed app update. Settings and app data are preserved.';
     const manifest = create({ version: config.version, url: `https://github.com/Skale-Club/${slug}/releases/download/v${config.version}/${app}.exe`, signature, notes });
     fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(manifest, null, 2) + '\n');
     console.log(`Created signed update feed for ${app} ${manifest.version}`);

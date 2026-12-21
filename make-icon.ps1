@@ -1,14 +1,25 @@
-# Rebuild Xpace's app icons from the approved Skale Club family master.
-# icon-source.png is the artwork source; this script does not redraw the old X.
+# Export the official Xpace family SVG at the family glyph scales.
 [CmdletBinding()]
-param([string]$Source = (Join-Path $PSScriptRoot 'icon-source.png'))
+param()
 $ErrorActionPreference = 'Stop'
-$node = (Get-Command node -ErrorAction Stop).Source
-$cli = Join-Path $PSScriptRoot 'node_modules/@tauri-apps/cli/tauri.js'
-if (-not (Test-Path -LiteralPath $cli)) { throw 'Run npm ci before generating icons.' }
-if (-not (Test-Path -LiteralPath $Source)) { throw "Icon source not found: $Source" }
+. (Join-Path $PSScriptRoot 'scripts/family-design/render-mark.ps1')
 $icons = Join-Path $PSScriptRoot 'src-tauri/icons'
-& $node $cli icon $Source --output $icons
-if ($LASTEXITCODE -ne 0) { throw "Icon generation failed with exit code $LASTEXITCODE" }
-Copy-Item -LiteralPath (Join-Path $icons '128x128.png') -Destination (Join-Path $PSScriptRoot 'src/logo.png') -Force
-Write-Host 'Xpace app and in-app icons regenerated.'
+foreach ($file in Get-ChildItem -LiteralPath $icons -Filter '*.png') {
+    # Existing Tauri/Windows export sizes; preserve their filenames.
+    $image = [System.Drawing.Image]::FromFile($file.FullName)
+    $size = $image.Width
+    $image.Dispose()
+    Save-MarkPng -App xpace -Size $size -Path $file.FullName
+}
+Save-MarkIco -App xpace -Sizes 16,24,32,48,64,128,256 -Path (Join-Path $icons 'icon.ico')
+Save-MarkPng -App xpace -Size 128 -Path (Join-Path $PSScriptRoot 'src/logo.png')
+Save-MarkPng -App xpace -Size 512 -Path (Join-Path $PSScriptRoot 'icon-source.png')
+# Keep Tauri's optional macOS asset consistent with the same SVG-derived artwork.
+$node = (Get-Command node -ErrorAction Stop).Source
+& $node (Join-Path $PSScriptRoot 'node_modules/@tauri-apps/cli/tauri.js') icon (Join-Path $PSScriptRoot 'icon-source.png') --output (Join-Path $icons 'generated')
+if ($LASTEXITCODE -ne 0) { throw 'Tauri icon export failed.' }
+Copy-Item -LiteralPath (Join-Path $icons 'generated/icon.icns') -Destination (Join-Path $icons 'icon.icns') -Force
+$generated = [System.IO.Path]::GetFullPath((Join-Path $icons 'generated'))
+if ($generated -ne [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'src-tauri/icons/generated'))) { throw 'Unexpected output path.' }
+Remove-Item -LiteralPath $generated -Recurse -Force
+Write-Host 'Xpace family icons regenerated from the official SVG.'

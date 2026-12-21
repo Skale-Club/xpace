@@ -8,8 +8,9 @@
 const SECTIONS = ['summary', 'cpu', 'board', 'memory', 'gpu', 'storage', 'network', 'os'];
 const HW_PAGES = [...SECTIONS, 'sensors', 'bench'];
 
+const signal = getComputedStyle(document.documentElement).getPropertyValue('--signal').trim();
 const KIND_COLORS = {
-  temp: '#ff8a4c', usage: '#5173d6', thread: '#5173d6', clock: '#8fa9ee', threadclock: '#8fa9ee',
+  temp: '#ff8a4c', usage: signal, thread: signal, clock: signal, threadclock: signal,
   power: '#f5c451', bytes: '#3dd68c', rate: '#3dd68c', fan: '#4fd1e8', voltage: '#c792ea',
 };
 
@@ -138,7 +139,7 @@ function tile(id, label) {
   if (!x) return '';
   const spk = x.r.kind === 'time' ? '' : `<canvas data-spark="${esc(id)}"></canvas>`;
   return `<div class="tile"><div class="lbl" title="${esc(x.r.group)}">${esc(label ?? tr(x.r.name))}</div>` +
-    `<div class="val${tempClass(x)}" data-v="${esc(id)}"${x.r.unit === 'MHz' ? ' data-f="ghz"' : ''}></div>${spk}</div>`;
+    `<div class="readout val${tempClass(x)}" data-v="${esc(id)}"${x.r.unit === 'MHz' ? ' data-f="ghz"' : ''}></div>${spk}</div>`;
 }
 
 /** Summary and the part pages, one tab each. */
@@ -258,14 +259,14 @@ function liveRows(sectionId, g) {
   }
   return ids.filter((id) => readings.has(id)).map((id) => {
     const x = readings.get(id);
-    return `<tr><td>${esc(tr(x.r.name))}</td><td class="lv${tempClass(x)}" data-v="${esc(id)}"></td></tr>`;
+    return `<tr><td>${esc(tr(x.r.name))}</td><td class="readout lv${tempClass(x)}" data-v="${esc(id)}"></td></tr>`;
   }).join('');
 }
 
 function groupCard(g, live = '') {
   const rows = g.rows.map(([k, v]) => `<tr><td>${esc(tr(k))}</td><td class="v">${esc(tr(v))}</td></tr>`).join('');
   const logo = brandLogo(groupBrand(g), 'small');
-  return `<div class="card"><h3${logo ? ' class="has-brand"' : ''}>${logo}${esc(tr(g.title))}</h3><table class="kv">${live}${rows}</table></div>`;
+  return `<div class="card"><h3${logo ? ' class="silk has-brand"' : ' class="silk"'}>${logo}${esc(tr(g.title))}</h3><table class="kv">${live}${rows}</table></div>`;
 }
 
 function renderSection(id) {
@@ -289,13 +290,13 @@ function threadCards() {
   const clocks = list.filter((x) => x.r.kind === 'threadclock');
   let html = '';
   if (usage.length) {
-    html += `<div class="card"><h3>${esc(tr('CPU threads'))}</h3>` +
+    html += `<div class="card"><h3 class="silk">${esc(tr('CPU threads'))}</h3>` +
       `<div class="bars" style="grid-template-columns:repeat(${evenColumns(usage.length, 32)},1fr)">` +
       usage.map((x) => `<div class="bar"><div class="track"><div class="fill" data-bar="${x.r.id}"></div></div>` +
         `<b data-v="${x.r.id}" data-f="pct"></b>${esc(x.r.name)}</div>`).join('') + '</div></div>';
   }
   if (clocks.length) {
-    html += `<div class="card"><h3>${esc(tr('CPU thread clocks'))}</h3>` +
+    html += `<div class="card"><h3 class="silk">${esc(tr('CPU thread clocks'))}</h3>` +
       `<div class="clocks" style="grid-template-columns:repeat(${evenColumns(clocks.length, 8)},1fr)">` +
       clocks.map((x) => `<div class="clock"><b data-v="${x.r.id}" data-f="ghz"></b>${esc(x.r.name)}</div>`).join('') +
       '</div></div>';
@@ -330,10 +331,10 @@ function renderSensors() {
     const rows = list.map((x) => {
       const id = esc(x.r.id);
       const sparkCell = x.r.kind === 'time' ? '' : `<canvas data-spark="${id}"></canvas>`;
-      return `<tr><td title="${esc(tr(x.r.name))}">${esc(tr(x.r.name))}</td><td class="cur${tempClass(x)}" data-v="${id}"></td>` +
-        `<td class="mm" data-min="${id}"></td><td class="mm" data-max="${id}"></td><td class="sp">${sparkCell}</td></tr>`;
+      return `<tr><td title="${esc(tr(x.r.name))}">${esc(tr(x.r.name))}</td><td class="readout cur${tempClass(x)}" data-v="${id}"></td>` +
+        `<td class="readout mm" data-min="${id}"></td><td class="readout mm" data-max="${id}"></td><td class="sp">${sparkCell}</td></tr>`;
     }).join('');
-    return `<div class="card"><h3>${esc(tr(group))}</h3><table class="sensors">${head}${rows}</table></div>`;
+    return `<div class="card"><h3 class="silk">${esc(tr(group))}</h3><table class="sensors">${head}${rows}</table></div>`;
   }).join('');
 
   pageEl.innerHTML =
@@ -371,9 +372,9 @@ function renderBench() {
     const rows = group.items.map((test) => {
       const value = results[test.id];
       let res;
-      if (runningTest === test.id) res = `<span class="res wait">${esc(t('running'))}</span>`;
-      else if (value == null) res = `<span class="res wait">${esc(t('notRun'))}</span>`;
-      else res = `<span class="res">${fixed(value, test.digits)} ${test.unit}</span>`;
+      if (runningTest === test.id) res = `<span class="readout res wait">${esc(t('running'))}</span>`;
+      else if (value == null) res = `<span class="readout res wait">${esc(t('notRun'))}</span>`;
+      else res = `<span class="readout res">${fixed(value, test.digits)} ${test.unit}</span>`;
       const scaling = test.single && value && results[test.single]
         ? ` · ${t('scaling', { x: fixed(value / results[test.single], 1) })}` : '';
       const sub = [test.note && t(test.note), t(test.lower ? 'lower' : 'higher')].filter(Boolean).join(' · ') + scaling;
@@ -381,18 +382,18 @@ function renderBench() {
         `<button class="btn small" data-run="${test.id}"${busy ? ' disabled' : ''}>${esc(t('run'))}</button></div>`;
     }).join('');
     const note = group.note ? `<p class="note" style="margin:0 0 6px">${esc(t(group.note))}</p>` : '';
-    return `<div class="card"><h3>${esc(t(group.title))}</h3>${note}${rows}</div>`;
+    return `<div class="card"><h3 class="silk">${esc(t(group.title))}</h3>${note}${rows}</div>`;
   }).join('');
 
   const temps = [...readings.values()]
     .filter((x) => x.r.kind === 'temp' && !x.r.id.startsWith('disk'))
     .map((x) => tile(x.r.id, `${tr(x.r.name)} · ${x.r.group}`)).join('');
   const stress =
-    `<div class="card"><div class="card-head"><h3>${esc(t('stress'))}</h3>` +
+    `<div class="card"><div class="card-head"><h3 class="silk">${esc(t('stress'))}</h3>` +
     `<button class="btn ${stressSince ? 'danger' : 'primary'}" data-act="stress"${runningTest ? ' disabled' : ''}>` +
     `${esc(t(stressSince ? 'stop' : 'start'))}</button></div>` +
     `<p class="note" style="margin-top:0">${esc(t('stressNote'))}</p>` +
-    `<div class="stress-time" data-stress></div><div class="tiles" style="margin:12px 0 0">` +
+    `<div class="readout stress-time" data-stress></div><div class="tiles" style="margin:12px 0 0">` +
     [tile('cpu.usage', t('cpuUsage')), tile('cpu.clock', t('cpuClock')), tile('cpu.clock.max'), temps].join('') +
     '</div></div>';
 
@@ -449,7 +450,7 @@ async function reportHtml() {
   for (const section of info.sections) {
     body += `<h2>${esc(t(section.id))}</h2>`;
     for (const g of section.groups) {
-      body += `<h3>${esc(tr(g.title))}</h3>` + table(g.rows.map(([k, v]) => [tr(k), tr(v)]));
+      body += `<h3 class="silk">${esc(tr(g.title))}</h3>` + table(g.rows.map(([k, v]) => [tr(k), tr(v)]));
     }
   }
   if (readings.size) {

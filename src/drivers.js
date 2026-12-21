@@ -153,6 +153,7 @@ addTexts({
 window.XpaceDrivers = (() => {
   let inventory = null;     // { drivers, problems }
   let loadError = '';
+  let inventoryLoading = null;
   let updates = null;       // list from Windows Update
   let searching = false;
   let searchError = '';
@@ -171,15 +172,19 @@ window.XpaceDrivers = (() => {
   };
   const problemText = (code) => I18N[language].problems?.[code] ?? I18N.en.problems[code] ?? `#${code}`;
 
-  async function load() {
-    try {
-      inventory = await invoke('driver_inventory');
-    } catch (e) {
-      loadError = String(e);
-    }
-    paint();
-    // The overview lists device problems too; redraw it through the window.
-    if (current === 'overview') window.render();
+  function load() {
+    if (inventoryLoading) return inventoryLoading;
+    loadError = '';
+    inventory = null;
+    inventoryLoading = (async () => {
+      try { inventory = await invoke('driver_inventory'); }
+      catch (error) { loadError = String(error); }
+    })().finally(() => {
+      inventoryLoading = null;
+      paint();
+      if (current === 'overview' && typeof window.render === 'function') window.render();
+    });
+    return inventoryLoading;
   }
 
   /** The graphics vendor whose app has newer drivers, from the display driver. */
@@ -199,7 +204,7 @@ window.XpaceDrivers = (() => {
     const rows = list.map((p) => `<div class="item"><div><div class="name">${esc(p.name)}</div>` +
       `<div class="sub">${esc(problemText(p.code))}${p.class ? ` · ${esc(p.class)}` : ''}</div></div>` +
       `<span class="tag warn">#${p.code}</span><span></span></div>`).join('');
-    return `<div class="card drv-problems"><div class="row-between"><h3>${esc(t('drvProblems'))}</h3>` +
+    return `<div class="card drv-problems"><div class="row-between"><h3 class="silk">${esc(t('drvProblems'))}</h3>` +
       `<button class="btn small" data-tool="devmgmt">${esc(t('drvOpenDevmgmt'))}</button></div>${rows}` +
       `<p class="note">${esc(t('drvProblemsHint'))}</p></div>`;
   }
@@ -216,7 +221,7 @@ window.XpaceDrivers = (() => {
       body = updates.map((u) => `<div class="drv-update"><input type="checkbox" data-drv-pick="${esc(u.id)}" aria-label="${esc(u.title)}"` +
         `${picked.has(u.id) ? ' checked' : ''}${installing ? ' disabled' : ''}>` +
         `<div><b>${esc(u.title)}</b><span>${esc([u.model, u.provider, u.date].filter(Boolean).join(' · '))}</span></div>` +
-        `<span class="size">${esc(u.size ? bytes(u.size) : '')}</span>` +
+        `<span class="readout size">${esc(u.size ? bytes(u.size) : '')}</span>` +
         `<button class="btn small" data-drv-one="${esc(u.id)}"${installing || searching ? ' disabled' : ''}>${esc(t('drvUpdateOne'))}</button></div>`).join('');
     } else {
       body = '';
@@ -225,7 +230,7 @@ window.XpaceDrivers = (() => {
     const actions = updates?.length
       ? `<button class="btn" data-drv="install"${canInstall && picked.size ? '' : ' disabled'}>${esc(tn('drvInstall', picked.size))}</button>`
       : '';
-    return `<div class="card"><div class="row-between"><h3>${esc(t('drvUpdates'))}</h3>` +
+    return `<div class="card"><div class="row-between"><h3 class="silk">${esc(t('drvUpdates'))}</h3>` +
       `<div class="toolbar" style="margin:0">${actions}<button class="btn primary" data-drv="update-all"${searching || installing ? ' disabled' : ''}>${esc(t('drvUpdateAll'))}</button><button class="btn" data-drv="search"${searching || installing ? ' disabled' : ''}>` +
       `${esc(t(updates || searchError ? 'drvSearchAgain' : 'drvSearch'))}</button></div></div>` +
       `<p class="note" style="margin-top:0">${esc(t('drvUpdatesIntro'))}</p>` +
@@ -253,7 +258,7 @@ window.XpaceDrivers = (() => {
       return `<div class="item"><div><div class="name">${logo}${esc(d.device)}</div>` +
         `<div class="sub">${esc(t('drvVersion'))} ${esc(d.version)} · ${esc(d.date)} · ${esc(d.provider)}</div></div><span></span>${button}</div>`;
     }).join('');
-    return `<div class="card"><h3>${esc(t('drvGraphics'))}</h3>${rows}<p class="note">${esc(t('drvGraphicsNote'))}</p></div>`;
+    return `<div class="card"><h3 class="silk">${esc(t('drvGraphics'))}</h3>${rows}<p class="note">${esc(t('drvGraphicsNote'))}</p></div>`;
   }
 
   function shownDrivers() {
@@ -277,7 +282,7 @@ window.XpaceDrivers = (() => {
   function listCard() {
     const shown = shownDrivers();
     const body = listBody(shown);
-    return `<div class="card"><div class="row-between"><h3>${esc(t('drvInstalled'))}</h3><span class="note" id="drv-count">${esc(tn('drvCount', shown.length))}</span></div>` +
+    return `<div class="card"><div class="row-between"><h3 class="silk">${esc(t('drvInstalled'))}</h3><span class="note" id="drv-count">${esc(tn('drvCount', shown.length))}</span></div>` +
       `<div class="toolbar"><input id="drv-search" class="search" type="search" placeholder="${esc(t('drvSearchList'))}" value="${esc(query)}">` +
       `<div class="seg"><button class="${showAll ? '' : 'on'}" data-drv="third">${esc(t('drvThirdParty'))}</button>` +
       `<button class="${showAll ? 'on' : ''}" data-drv="all">${esc(t('drvAll'))}</button></div></div>` +
@@ -286,7 +291,7 @@ window.XpaceDrivers = (() => {
   }
 
   function backupCard() {
-    return `<div class="card"><div class="row-between"><h3>${esc(t('drvBackup'))}</h3>` +
+    return `<div class="card"><div class="row-between"><h3 class="silk">${esc(t('drvBackup'))}</h3>` +
       `<button class="btn" data-drv="backup"${admin && !backingUp ? '' : ' disabled'}>${esc(t(backingUp ? 'drvBackingUp' : 'drvBackupRun'))}</button></div>` +
       `<p class="note" style="margin-top:0">${esc(t('drvBackupText'))}</p>${adminBanner(t('drvBackupAdmin'))}</div>`;
   }
@@ -387,6 +392,8 @@ window.XpaceDrivers = (() => {
   load();
 
   return {
+    refresh: load,
+    diagnosis: () => ({ state: inventoryLoading ? 'pending' : loadError ? 'unavailable' : inventory ? 'ready' : 'pending', problems: inventory?.problems || [] }),
     problemCount: () => inventory?.problems.filter((p) => p.code !== 22 && p.code !== 45).length || 0,
     resumeRequested: async () => {
       const request = await invoke('take_driver_update_request');

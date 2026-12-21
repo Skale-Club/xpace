@@ -24,6 +24,9 @@ let appsSort = 'size';
 let startupSort = 'name';
 let startupBusy = false;
 let lastStartupRemoval = null;
+let checkStates = { status: 'pending', junk: 'pending', startup: 'pending', plans: 'pending' };
+let latestDriveHealth = null;
+const overviewExpanded = new Map();
 let progress = null;      // last "scan-progress" / "clean-progress" event, with its kind
 
 function since(seconds) {
@@ -67,8 +70,10 @@ function itemIcon(kind, id, name) {
 
 const repaintPage = (page) => () => { if (current === page && !busy) render(); };
 
-async function refreshStatus() {
-  status = await invoke('get_status');
+async function refreshStatus(refreshHealth = false) {
+  if (refreshHealth) latestDriveHealth = null;
+  status = await invoke('get_status', { refreshHealth });
+  if (latestDriveHealth) { status.diskHealth = latestDriveHealth; status.unhealthyDisks = latestDriveHealth.problems; }
   admin = status.admin;
   paintAdmin();
 }
@@ -81,72 +86,57 @@ async function scanJunk() {
 }
 
 async function checkAll() {
+  if (busy) return;
   busy = 'check';
+  status = junk = startup = plans = null;
+  checkStates = { status: 'pending', junk: 'pending', startup: 'pending', plans: 'pending' };
   render();
-  await Promise.all([
-    refreshStatus(),
-    scanJunk(),
-    reloadStartup(),
-    invoke('list_power_plans').then((p) => { plans = p; }),
-  ]);
-  checkedAt = new Date();
-  busy = null;
-  render();
+  const read = async (key, work) => {
+    try { await work(); checkStates[key] = 'ready'; }
+    catch (_) { checkStates[key] = 'unavailable'; }
+    if (current === 'overview') render();
+  };
+  try {
+    await Promise.all([
+      read('status', () => refreshStatus(true)),
+      read('junk', scanJunk),
+      read('startup', reloadStartup),
+      read('drivers', () => window.XpaceDrivers?.refresh?.()),
+      read('plans', async () => { plans = await invoke('list_power_plans'); }),
+    ]);
+    checkedAt = new Date();
+  } finally {
+    busy = null;
+    render();
+  }
 }
+
+listen('drive-health', ({ payload }) => {
+  latestDriveHealth = payload;
+  if (status) { status.diskHealth = payload; status.unhealthyDisks = payload.problems; }
+  if (current === 'overview') render();
+});
 
 // ---------- overview ----------
 
 function findings() {
-  const items = [];
-  const add = (level, penalty, title, text, action) => items.push({ level, penalty, title, text, action });
-
-  const junkBytes = defaultJunk();
-  add(junkBytes >= 5 * GB ? 'bad' : junkBytes >= GB ? 'warn' : 'ok', junkBytes >= 5 * GB ? 25 : junkBytes >= GB ? 12 : 0,
-    t('junk'), junkBytes >= 100 * MB ? t('junkFound', { size: bytes(junkBytes) }) : t('junkOk'),
-    junkBytes >= 100 * MB ? ['clean', 'go:cleaner'] : null);
-
-  const on = (startup || []).filter((s) => s.enabled).length;
-  add(on > 12 ? 'warn' : on > 8 ? 'warn' : 'ok', on > 12 ? 15 : on > 8 ? 8 : 0,
-    t('startupItems'), on > 8 ? t('startupMany', { n: on }) : t('startupOk', { n: on }), on > 8 ? ['review', 'go:startup'] : null);
-
-  if (status.total) {
-    // Percent alone misleads on big drives: 11% of 2 TB is still 200 GB.
-    const pct = status.free / status.total;
-    const low = status.free < 10 * GB || pct < 0.05 ? 'bad' : status.free < 30 * GB || pct < 0.1 ? 'warn' : 'ok';
-    add(low, low === 'bad' ? 20 : low === 'warn' ? 8 : 0,
-      t('space', { drive: status.drive }),
-      t(low === 'ok' ? 'spaceOk' : 'spaceLow', { free: bytes(status.free), total: bytes(status.total) }),
-      low === 'ok' ? null : ['clean', 'go:cleaner']);
-  }
-
-  const days = status.uptime / 86400;
-  add(days > 7 ? 'warn' : 'ok', days > 14 ? 10 : days > 7 ? 5 : 0,
-    t('uptime'), t(days > 7 ? 'uptimeLong' : 'uptimeOk', { time: since(status.uptime) }), null);
-
-  const active = (plans || []).find((p) => p.active);
-  if (active) {
-    const saver = active.guid === POWER_SAVER;
-    add(saver ? 'warn' : 'ok', saver ? 8 : 0, t('power'),
-      saver ? t('powerSaver') : t('powerOk', { name: planName(active) }), saver ? ['change', 'go:optimize'] : null);
-  }
-
-  const sick = status.unhealthyDisks || [];
-  add(sick.length ? 'bad' : 'ok', sick.length ? 30 : 0, t('drives'),
-    sick.length ? t('drivesBad', { names: sick.join(', ') }) : t('drivesOk'), null);
-
-  add(status.memoryLoad > 90 ? 'warn' : 'ok', status.memoryLoad > 90 ? 5 : 0, t('memory'),
-    t(status.memoryLoad > 90 ? 'memoryHigh' : 'memoryOk', { load: status.memoryLoad }), null);
-
-  const problems = window.XpaceDrivers?.problemCount();
-  if (problems) add('warn', 6, t('drvTitle'), tn('drvProblemsFound', problems), ['review', 'go:drivers']);
-
-  if (!status.admin && lockedJunk() >= 200 * MB) {
-    add('warn', 0, t('adminMore'), t('adminMoreText', { size: bytes(lockedJunk()) }), ['restartAdmin', 'admin']);
-  }
-  // Problems first.
-  const order = { bad: 0, warn: 1, ok: 2 };
-  return items.sort((a, b) => order[a.level] - order[b.level]);
+  return window.XpaceDiagnosis.build({ status, junk, startup, plans,
+    drivers: window.XpaceDrivers?.diagnosis?.(), checks: checkStates });
 }
+
+function diagnosisText(key, params = {}) {
+  const vars = Object.fromEntries(Object.entries(params).map(([name, value]) => [name,
+    value && typeof value === 'object'
+      ? 'bytes' in value ? bytes(value.bytes) : 'duration' in value ? since(value.duration) : num(value.number)
+      : value,
+  ]));
+  return params.n?.number === 1 && I18N.en.ui[key + 'One'] ? t(key + 'One', vars) : t(key, vars);
+}
+
+pageEl.addEventListener('click', (event) => {
+  const summary = event.target.closest('details[data-finding] > summary');
+  if (summary) overviewExpanded.set(summary.parentElement.dataset.finding, !summary.parentElement.open);
+});
 
 // ---------- progress ----------
 
@@ -163,7 +153,7 @@ function progressInner() {
   }
   const percent = Math.round(Math.min(1, fraction) * 100);
   return `<div class="row-between"><b>${esc(t(p.kind === 'clean' ? 'progressClean' : 'progressScan', { name }))}</b>` +
-    `<span class="pct">${percent}%</span></div><div class="pbar"><i style="width:${percent}%"></i></div>` +
+    `<span class="readout pct">${percent}%</span></div><div class="pbar"><i style="width:${percent}%"></i></div>` +
     `<div class="note">${esc(detail)}</div>`;
 }
 
@@ -173,47 +163,59 @@ const progressCard = () => (busy && progress ? `<div class="card progress" id="p
 function paintProgress() {
   const el = $('progress');
   if (el) el.innerHTML = progressInner();
-  else if (busy) render();
+  else if (busy && current !== 'overview') render();
 }
 
 listen('scan-progress', ({ payload }) => { progress = { kind: 'scan', ...payload }; paintProgress(); });
 listen('clean-progress', ({ payload }) => { progress = { kind: 'clean', ...payload }; paintProgress(); });
 
 function renderOverview() {
-  if (!status || !junk || busy === 'check') {
-    pageEl.innerHTML = progressCard() || `<p class="loading">${esc(t('checking'))}</p>`;
-    return;
-  }
-  const list = findings();
-  const score = Math.max(0, 100 - list.reduce((s, f) => s + f.penalty, 0));
-  const color = score >= 80 ? 'var(--good)' : score >= 60 ? 'var(--warn)' : 'var(--bad)';
-  const label = t(score >= 90 ? 'excellent' : score >= 75 ? 'good' : score >= 50 ? 'fair' : 'poor');
-  const circumference = 2 * Math.PI * 78;
-
-  const issues = list.map((f) => {
-    const action = f.action ? `<button class="btn small" data-action="${f.action[1]}">${esc(t(f.action[0]))}</button>` : '<span></span>';
-    return `<div class="issue ${f.level}"><span class="dot">${svg(ICONS[f.level])}</span>` +
-      `<div><b>${esc(f.title)}</b><span>${esc(f.text)}</span></div>${action}</div>`;
+  const active = typeof document === 'undefined' ? null : document.activeElement;
+  const focusedFinding = active?.closest?.('details[data-finding]')?.dataset.finding;
+  const focusedAction = active?.dataset?.action;
+  const focusedTool = active?.dataset?.tool;
+  const diagnosis = findings();
+  const scroll = pageEl.scrollTop;
+  const { alerts, unknown, checked, opportunities } = diagnosis;
+  const level = diagnosis.findings.some(f => f.level === 'bad') ? 'bad' : alerts ? 'warn' : unknown ? 'unknown' : 'ok';
+  const heading = alerts ? 'dx_attention' : unknown ? 'dx_incomplete' : 'dx_complete';
+  const items = diagnosis.findings.map(f => {
+    const open = overviewExpanded.has(f.id) ? overviewExpanded.get(f.id) : ['bad', 'warn', 'unknown'].includes(f.level);
+    const icon = f.level === 'ok' ? 'ok' : f.level === 'bad' ? 'bad' : 'warn';
+    const action = f.action ? `<button class="btn small" ${f.action.page ? `data-action="go:${f.action.page}"` : `data-tool="${f.action.tool}"`}>${esc(t(f.action.label))}</button>` : '';
+    return `<details class="diagnosis-item ${f.level}" data-finding="${f.id}"${open ? ' open' : ''}>` +
+      `<summary><span class="diagnosis-dot" aria-hidden="true">${svg(ICONS[icon])}</span><span class="diagnosis-label">` +
+      `<span class="diagnosis-level">${esc(t('dx_' + f.level))}</span><b>${esc(t(f.title))}</b>` +
+      `<span class="diagnosis-evidence">${esc(diagnosisText(f.evidence, f.params))}</span></span><span class="diagnosis-chevron" aria-hidden="true">⌄</span></summary>` +
+      `<div class="diagnosis-body">` +
+      (f.coverage ? `<p class="note">${esc(diagnosisText('dx_disksPartial', f.coverage))}</p>` : '') +
+      `<dl><dt>${esc(t('dx_impact'))}</dt><dd>${esc(t(f.impact))}</dd>` +
+      `<dt>${esc(t('dx_next'))}</dt><dd>${esc(t(f.next))}</dd></dl>` +
+      (f.rule ? `<p class="note diagnosis-rule"><b>${esc(t('dx_rule'))}:</b> ${esc(t(f.rule))}</p>` : '') + action + '</div></details>';
   }).join('');
-
-  const on = (startup || []).filter((s) => s.enabled).length;
+  const last = checkedAt ? t('lastScan', { time: checkedAt.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }) : t('checking');
+  const on = Array.isArray(startup) ? startup.filter(s => s.enabled).length : null;
   const tiles = [
-    [t('tileJunk'), bytes(defaultJunk())],
-    [t('tileStartup'), `${on}`],
-    [t('tileFree', { drive: status.drive }), bytes(status.free)],
-    [t('tileUptime'), since(status.uptime)],
-    [t('tileMemory'), `${status.memoryLoad}%`],
-  ].map(([l, v]) => `<div class="tile"><div class="lbl">${esc(l)}</div><div class="val">${esc(v)}</div></div>`).join('');
-
-  pageEl.innerHTML =
-    `<div class="overview"><div class="card score-card">` +
-    `<div class="ring"><svg viewBox="0 0 180 180"><circle class="track" cx="90" cy="90" r="78"/>` +
-    `<circle class="value" cx="90" cy="90" r="78" stroke="${color}" style="color:${color}" stroke-dasharray="${circumference}" ` +
-    `stroke-dashoffset="${circumference * (1 - score / 100)}"/></svg><div class="num">${score}</div></div>` +
-    `<div class="score-label" style="color:${color}">${esc(label)}</div>` +
-    `<div class="score-sub">${esc(t('lastScan', { time: checkedAt.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }))}</div>` +
-    `<button class="btn primary big" data-action="check">${esc(t('scanNow'))}</button></div>` +
-    `<div class="card">${issues}</div></div><div class="care-tiles">${tiles}</div>`;
+    [t('tileJunk'), Array.isArray(junk) ? bytes(defaultJunk()) : '—'],
+    [t('tileStartup'), on === null ? '—' : num(on)],
+    [t('tileFree', { drive: status?.drive || '' }), status?.total > 0 ? bytes(status.free) : '—'],
+    [t('tileUptime'), Number.isFinite(status?.uptime) ? since(status.uptime) : '—'],
+    [t('tileMemory'), Number.isFinite(status?.memoryLoad) ? `${num(status.memoryLoad)}%` : '—'],
+  ].map(([label, value]) => `<div class="tile"><div class="lbl">${esc(label)}</div><div class="readout val">${esc(value)}</div></div>`).join('');
+  pageEl.innerHTML = `<div class="overview"><section class="card diagnosis-summary ${level}" aria-label="${esc(t('dx_heading'))}">` +
+    `<div class="silk">${esc(t('dx_heading'))}</div><div class="diagnosis-number readout">${checked ? alerts : '—'}</div>` +
+    `<div class="diagnosis-caption">${esc(t(alerts ? 'dx_alerts' : 'dx_none'))}</div><h2>${esc(t(heading))}</h2>` +
+    `<p class="note">${esc(t('dx_scope'))}</p><p class="diagnosis-counts">${esc(t('dx_counts', { checked, unknown, opportunities }))}</p>` +
+    `<p class="note">${esc(last)}</p><button class="btn primary" data-action="check"${busy ? ' disabled' : ''}>${esc(t(busy === 'check' ? 'checking' : 'scanNow'))}</button></section>` +
+    `<section class="diagnosis-results" aria-label="${esc(t('dx_found'))}" aria-busy="${busy === 'check'}"><h2 class="silk">${esc(t('dx_found'))}</h2>${items}</section></div>` +
+    `<div class="care-tiles">${tiles}</div>`;
+  pageEl.scrollTop = scroll;
+  if (focusedFinding) {
+    const detail = pageEl.querySelector(`[data-finding="${focusedFinding}"]`);
+    const button = detail?.open && [...detail.querySelectorAll('button')].find(el =>
+      focusedAction ? el.dataset.action === focusedAction : focusedTool && el.dataset.tool === focusedTool);
+    (button || detail?.querySelector('summary'))?.focus({ preventScroll: true });
+  }
 }
 
 // ---------- cleaner ----------
@@ -233,9 +235,9 @@ function renderCleaner() {
         const count = c.id === 'recycle' ? '' : esc(t('files', { n: num(c.files) }));
         return `<label class="cat${c.locked ? ' locked' : ''}"><input type="checkbox" data-cat="${c.id}"${checked}${disabled}>` +
           `${itemIcon('cleaner', c.id, name)}<div><b>${esc(name)}</b>${tag}<div class="desc">${esc(desc)}</div></div>` +
-          `<span class="count">${count}</span><span class="size">${esc(bytes(c.bytes))}</span></label>`;
+          `<span class="readout count">${count}</span><span class="readout size">${esc(bytes(c.bytes))}</span></label>`;
       }).join('');
-    return rows ? `<div class="card"><h3>${esc(t(`group_${g}`))}</h3>${rows}</div>` : '';
+    return rows ? `<div class="card"><h3 class="silk">${esc(t(`group_${g}`))}</h3>${rows}</div>` : '';
   }).join('');
 
   const result = lastClean
@@ -398,11 +400,11 @@ function renderOptimize() {
       `<p>${esc(desc)}</p><button class="btn small" data-tool="${id}">${esc(label)}</button></div>`;
   }).join('');
   pageEl.innerHTML =
-    `<div class="card"><div class="row-between"><h3>${esc(t('powerPlans'))}</h3>` +
+    `<div class="card"><div class="row-between"><h3 class="silk">${esc(t('powerPlans'))}</h3>` +
     (hasUltimate ? '' : `<button class="btn small" data-action="ultimate">${esc(t('addUltimate'))}</button>`) +
     `</div>${planRows}</div>` +
-    `<div class="card" style="background:transparent;border:0;padding:0"><h3>${esc(t('tools'))}</h3><div class="tools">${tools}</div></div>` +
-    `<div class="card"><h3>${esc(t('honestTitle'))}</h3><p class="note" style="margin:0">${esc(t('honest'))}</p></div>`;
+    `<div class="card" style="background:transparent;border:0;padding:0"><h3 class="silk">${esc(t('tools'))}</h3><div class="tools">${tools}</div></div>` +
+    `<div class="card"><h3 class="silk">${esc(t('honestTitle'))}</h3><p class="note" style="margin:0">${esc(t('honest'))}</p></div>`;
 }
 
 async function setPlan(guid) {

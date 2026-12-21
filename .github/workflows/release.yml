@@ -1,6 +1,4 @@
-# Builds Xpace.exe on every version tag (v1.2.3), signs it for the in-app
-# updater and publishes it as a GitHub Release. Run scripts/release.ps1 to
-# bump the version, tag and push in one go.
+# Builds the Windows installer plus a signed internal update payload on version tags.
 name: Release
 
 on:
@@ -62,6 +60,9 @@ jobs:
         run: |
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item src-tauri/target/release/xpace.exe dist/Xpace.exe
+          $installers = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter *-setup.exe)
+          if ($installers.Count -ne 1) { throw 'Expected exactly one NSIS installer' }
+          Copy-Item $installers[0].FullName dist/Xpace-Setup.exe
           $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           npx tauri signer sign --app-version $version dist/Xpace.exe
           if ($LASTEXITCODE -ne 0) { throw 'Signing failed' }
@@ -73,6 +74,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
+            dist/Xpace-Setup.exe
             dist/Xpace.exe
             dist/Xpace.exe.sig
             dist/latest.json

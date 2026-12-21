@@ -1,8 +1,8 @@
-// Xpace: portable PC care and system information for Windows. Disk space
+// Xpace: installed PC care and system information for Windows. Disk space
 // analysis, PC health, junk cleaning, startup programs, apps, drivers and
 // Force Delete (once Xcare), plus hardware information, live sensors and
-// benchmarks in the spirit of AIDA64 (once Xpecs). No installer and no
-// driver; administrator rights only for the actions that need them.
+// benchmarks in the spirit of AIDA64 (once Xpecs). Installed per user, with no
+// kernel driver; administrator rights only for the actions that need them.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apps;
@@ -17,7 +17,7 @@ mod icons;
 mod info;
 mod mcp;
 mod mcp_tools;
-mod portable;
+mod storage;
 mod power;
 mod scan;
 mod sensors;
@@ -33,7 +33,7 @@ use serde_json::Value;
 use std::{fs, process::Command, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Settings kept in Data/xpace.json beside the executable.
+/// Settings kept in the current user's app-local-data directory.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Settings {
@@ -68,12 +68,12 @@ struct AppState {
 
 fn save_settings(settings: &Settings) {
     if let Ok(text) = serde_json::to_string_pretty(settings) {
-        let _ = fs::write(portable::data_dir().join("xpace.json"), text);
+        let _ = fs::write(storage::data_dir().join("xpace.json"), text);
     }
 }
 
 fn load_settings() -> Settings {
-    match fs::read_to_string(portable::data_dir().join("xpace.json")) {
+    match fs::read_to_string(storage::data_dir().join("xpace.json")) {
         // Some editors save UTF-8 with a BOM, which serde_json rejects.
         Ok(text) => serde_json::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default(),
         Err(_) => {
@@ -130,7 +130,7 @@ fn set_stress(running: bool) {
 fn open_site() {
     let _ = Command::new("explorer.exe").arg("https://skale.club").spawn();
 }
-/// Writes the HTML report into Data/reports beside the executable and
+/// Writes the HTML report into the user's app-local-data reports directory and
 /// opens it in the default browser.
 #[tauri::command]
 fn save_report(name: String, html: String) -> Result<String, String> {
@@ -138,7 +138,7 @@ fn save_report(name: String, html: String) -> Result<String, String> {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
         .collect();
-    let dir = portable::data_dir().join("reports");
+    let dir = storage::data_dir().join("reports");
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let path = dir.join(format!("{safe}.html"));
     fs::write(&path, html).map_err(|e| e.to_string())?;
@@ -178,8 +178,9 @@ fn start_info_scan(app: AppHandle) {
 fn main() {
     if updater::verify_cli() { return; }
     updater::finish_previous();
-    portable::migrate(&["xpace.json", "reports"]);
-    portable::sync_appinfo();
+    if let Err(error) = storage::initialize() {
+        eprintln!("Legacy data migration: {error}");
+    }
     if mcp::requested() {
         return mcp_tools::serve();
     }

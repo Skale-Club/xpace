@@ -22,7 +22,7 @@ function renderNav() {
   updates.render();
   const on = PAGES[current]?.nav || current;
   $('nav').innerHTML = NAV.map(({ group, pages }) =>
-    `<div class="nav-group">${esc(t(group))}</div>` +
+    `<div class="nav-group silk">${esc(t(group))}</div>` +
     pages.map((id) => `<button class="nav-item${id === on ? ' on' : ''}" data-page="${id}">${svg(ICONS[id])}<span>${esc(navLabel(id))}</span></button>`).join('')).join('');
   for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
   paintAdmin();

@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.1 — 2026-11-27
+
+- Resize every column in Folders, Largest files and File types by dragging its
+  header divider or using the arrow keys. Keep independent widths per view across
+  folder expansion, navigation and app restarts, with horizontal scrolling as needed.
+
+## 0.4.0 — 2026-11-27
+
+- Replace the heuristic health score with prioritized evidence, explicit impact,
+  next steps and visible alert criteria. Startup count, uptime, power choice and
+  cleanup opportunities no longer imply a PC fault.
+- Distinguish pending, unavailable and partially covered readings from no alert.
+  Windows storage health failures/unknown values never become an all-clear.
+- Show independent read-only checks progressively; allow retry after failures,
+  refresh driver inventory and storage health, and retain expanded items and focus.
+- Add English, Portuguese and Spanish explanations and tests for thresholds,
+  uncertainty, progressive reads, user actions and localization.
+
+## 0.3.0 — 2026-11-27
+
+- Distribute a per-user Windows installer with Start Menu/Desktop shortcuts and
+  standard Windows uninstallation. Store data under `%LOCALAPPDATA%/club.skale.xpace`,
+  import legacy portable settings/backups without overwriting newer files, and keep
+  the Windows installed-app version in sync after automatic updates.
+- Adopt the Skale Club family v2 design with Xpace's system blue signal, dark ink
+  on primary controls, mono section labels and numerical readouts.
+- Replace the earlier folder icon with the approved ringed-planet family mark;
+  regenerate Windows icons, in-app marks and the optional macOS icon from its SVG.
+- Align hardware graphs, disk views, selections and dialogs with the app signal,
+  simplify the sidebar footer and preserve visible keyboard focus.
+
 ## 0.2.1 — 2026-11-04
 
 - Startup: Remove button per entry, with confirmation, backup and refresh after removal.

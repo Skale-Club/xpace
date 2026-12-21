@@ -1,9 +1,9 @@
 # Xpace
 
-Portable PC care and system information for Windows: health check, junk cleaning, disk space,
+PC care and system information for Windows: health check, junk cleaning, disk space,
 drivers, startup programs and apps, in the spirit of CCleaner, TreeSize and Driver Booster, plus
-hardware information, live sensors and benchmarks in the spirit of AIDA64. One small exe: no
-installer and no kernel driver; administrator rights only for the actions that need them. 🇧🇷
+hardware information, live sensors and benchmarks in the spirit of AIDA64. Installed as a regular
+Windows application, with no kernel driver; administrator rights only for the actions that need them. 🇧🇷
 [Português](#português) · 🇪🇸 [Español](#español)
 
 Made by **[Skale Club](https://skale.club)**. Xpace now includes what used to be
@@ -11,21 +11,26 @@ Made by **[Skale Club](https://skale.club)**. Xpace now includes what used to be
 
 ## Availability
 
-Signed portable builds are distributed through [Releases](https://github.com/Skale-Club/xpace/releases).
+Windows setup packages are published through [Releases](https://github.com/Skale-Club/xpace/releases).
+Use `Xpace-Setup.exe` for new installations; the standalone signed executable is an internal update payload.
 See [internal update details](docs/INTERNAL_UPDATES.md) for the update endpoint and release process.
 
 Once running, the app updates itself: it checks GitHub Releases when it opens and every 6 hours,
 downloads a newer signed version in the background and installs it when you close the app. The
 version button at the foot of the sidebar opens the updates panel, with **Check now** and
-**Restart now**. Your `Data` folder is kept.
+**Restart now**. Your settings and app data are kept.
 
 ## Run it
 
-Double-click `Xpace.exe`. It requires Microsoft Edge WebView2 Runtime. Settings (the language and
-recent disk scans) live in `Data\xpace.json` next to the exe; reports go to `Data\reports`, CSV
-exports to `Data\exports` and driver backups to `Data\driver-backup`. Carry the folder anywhere.
-Keep the executable in a writable folder. The app creates `Data` beside it. PortableApps-style
-metadata is optional; the build and release workflow do not create a PortableApps package.
+Run `Xpace-Setup.exe`, then open **Xpace** from the Start Menu or Desktop shortcut.
+Setup installs for the current Windows user, registers **Xpace** in **Settings → Apps → Installed apps**
+and provides a standard uninstaller. Setup checks the Microsoft Edge WebView2 Runtime dependency.
+
+Settings and data live in `%LOCALAPPDATA%\club.skale.xpace`, independently of the program folder:
+`xpace.json` (language and recent scans), `reports`, `exports`, `driver-backup` and `startup-backup`.
+On first run, legacy `Data` contents beside the old executable are imported without overwriting
+newer files; originals are kept as a migration backup. New builds do not use portable storage.
+Uninstall from Windows Settings; app data is retained unless you explicitly choose to delete it.
 
 Language: the selector at the bottom left (English, Português, Español). The badge at the top right
 says whether Xpace runs as administrator; pages with actions that need it offer **Restart as
@@ -35,7 +40,7 @@ administrator**.
 
 | Group | Page | What it does |
 |---|---|---|
-| PC care | Overview | Checks the PC on open and gives a 0–100 score: junk files, startup programs, free space, time since restart, power plan, drive health, memory, devices with driver problems. Action buttons are shown where a supported action exists. |
+| PC care | Overview | Shows prioritized read-only checks with evidence, impact, next steps and explicit criteria. Partial or unavailable readings remain visible. Cleanup opportunities, startup count, uptime and power choice are context; no synthetic health score is assigned. |
 | | Cleaner | Scans and shows the size of each category, then deletes only what you ticked, after a confirmation. |
 | | Disk space | Which folders and files take the space on a drive: search box, your folders, recent scans and drives; folder tree with a treemap, largest files, file types; Recycle Bin or reviewed permanent deletion. |
 | | Duplicates | Finds identical file contents inside a chosen folder and its subfolders; review grouped copies, keep at least one per group and move selected extras to the Recycle Bin. |
@@ -78,6 +83,11 @@ The tabs move between **Scan**, **Folders**, **Largest files** (the 250 largest 
 **File types**. Click a folder (in the tree or in the treemap) to open it; the trail above the
 treemap leads back up. Double-click a row, or use its arrow button, to show it in Explorer.
 **Export CSV** saves the current list. **Rescan** reads the same place again.
+
+Drag the right edge of any column header to change its width, including the size
+bar and the last column. Each tab remembers its own widths when folders expand or
+the app reopens. Wider tables scroll horizontally. You can also focus a divider
+with Tab and use Left/Right (Shift for larger steps); Home sets the minimum width.
 
 How it counts:
 
@@ -136,7 +146,7 @@ updates*. Xpace never downloads drivers from other sites.
 
 - **Devices with problems** lists what Device Manager marks with a warning, with the reason (no
   driver installed, disabled, stopped after a problem…). Disabled and disconnected devices are
-  listed but don't lower the Overview score.
+  listed but do not create active-device alerts in Overview.
 - **Search for updates** asks Windows Update (10 to 60 seconds, no administrator needed). Tick the
   updates and **Install**: Xpace, running as administrator, first creates a restore point, then
   downloads and installs them and shows the result of each. If Windows can't create a restore point
@@ -149,7 +159,7 @@ updates*. Xpace never downloads drivers from other sites.
   own, with provider, version and date, and a search box. An old date doesn't mean a driver is
   outdated: many are final versions.
 - **Back up drivers** (administrator) copies every manufacturer driver with Windows' `pnputil` to
-  `Data\driver-backup\<date>`, to put back after reinstalling Windows (Device Manager › Update
+  the app data directory's `driver-backup\<date>` folder, to put back after reinstalling Windows (Device Manager › Update
   driver › Browse my computer).
 
 ## Force Delete
@@ -187,19 +197,28 @@ task.
 
 Each Startup row also has **Remove**. After confirmation, Xpace backs up the selected
 registry value (including its approval flag), or the individual file in the Startup
-folder, to `Data/startup-backup`, then removes only that entry. Registry entries that
+folder, to the app data directory's `startup-backup` folder, then removes only that entry. Registry entries that
 changed since the list was loaded are kept. Startup files use the same handle-based
 identity and link protections as reviewed deletion. The installed program stays in
 place. All-user entries require administrator rights. Programs can recreate startup
 entries through their own preferences or installers; services and scheduled tasks
 are outside this list.
 
-## What the health score means
+## What the overview means
 
-The 0–100 score is a heuristic based on the checks in the overview. It is not a benchmark, antivirus
-result or guarantee that hardware is healthy. Some findings need manual review rather than a
-one-click fix. Power plans and cleanup can change system behavior; the app does not promise a
-particular speed increase.
+Overview counts actionable alerts from the readings available; it does not assign a
+0–100 health score. Each finding explains the evidence, impact and next step.
+Expand an item to read its rationale. Alert criteria are visible on the relevant item:
+system drive priority below 10 GB; attention below 30 GB when less than 10% is free;
+memory attention from 90% in the current reading. These are Xpace review criteria,
+not proof of persistent slowness or a complete hardware test.
+
+Drive health distinguishes pending/unavailable/partial provider data from a successful
+reading. Missing measurements are not zeros or all-clears. Driver inventory errors
+are not treated as zero problems. Startup count, uptime and the selected power plan
+are context; cache size represents a cleanup opportunity, not a performance score.
+Buttons open review pages or a named Windows tool. Checking does not clean, install,
+disable startup programs or change the power plan. See [diagnostics](docs/DIAGNOSTICS.md).
 
 ## Hardware
 
@@ -263,20 +282,20 @@ it runs. Run the assistant as administrator to measure the cleaning categories t
 Claude Code (available in every project):
 
 ```bash
-claude mcp add --scope user xpace -- "C:\Apps\Xpace\Xpace.exe" --mcp
+claude mcp add --scope user xpace -- "C:\Users\<user>\AppData\Local\Programs\Xpace\xpace.exe" --mcp
 ```
 
 Codex, in `%USERPROFILE%\.codex\config.toml`:
 
 ```toml
 [mcp_servers.xpace]
-command = 'C:\Apps\Xpace\Xpace.exe'
+command = 'C:\Users\<user>\AppData\Local\Programs\Xpace\xpace.exe'
 args = ["--mcp"]
 ```
 
-Use the path where your `Xpace.exe` is. Tools:
+Use the path of the installed `xpace.exe` (the shortcut's target). Tools:
 
-- `app_info`: version, where the exe and `Data` folder are, and the saved settings.
+- `app_info`: version, where the exe and app data folder are, and the saved settings.
 - PC care: `status` (system drive space, uptime, memory load, Recycle Bin size, unhealthy drives,
   administrator or not), `junk_files` (what each cleaning category would free; deletes nothing),
   `startup_items`, `installed_apps`, `power_plans`.
@@ -296,17 +315,17 @@ A push to `main` alone does not publish an executable.
 
 ## Português
 
-**Disponibilidade:** versões portáteis assinadas em [Releases](https://github.com/Skale-Club/xpace/releases). As atualizações são baixadas e aplicadas pelo próprio app.
+**Disponibilidade:** instalador `Xpace-Setup.exe` em [Releases](https://github.com/Skale-Club/xpace/releases). As atualizações são baixadas e aplicadas pelo próprio app.
 
 O Xpace cuida do PC e mostra o hardware: verificação de saúde, limpeza, espaço em disco, drivers,
 programas de inicialização e apps, no estilo do CCleaner, TreeSize e Driver Booster, mais
-informações do sistema, sensores ao vivo e benchmarks, no estilo do AIDA64. É um exe pequeno, sem
-instalação e sem driver; só pede administrador nas ações que precisam. Ele junta o que eram o Xcare
+informações do sistema, sensores ao vivo e benchmarks, no estilo do AIDA64. É instalado no Windows e não inclui
+driver próprio; só pede administrador nas ações que precisam. Ele junta o que eram o Xcare
 e o Xpecs.
 
-- Abra o `Xpace.exe`. O idioma fica no canto inferior esquerdo; o selo no alto à direita mostra se
+- Instale com `Xpace-Setup.exe` e abra **Xpace** pelo menu Iniciar. O idioma fica no canto inferior esquerdo; o selo no alto à direita mostra se
   ele roda como administrador.
-- **Visão geral** dá uma nota de 0 a 100 e aponta o que resolver. **Limpeza** mede cada categoria e
+- **Visão geral** mostra prioridades com evidência, impacto e próximo passo, indicando leituras indisponíveis. **Limpeza** mede cada categoria e
   apaga só o que você marcar, depois de confirmar.
 - **Espaço em disco**: digite um caminho ou parte do nome de uma pasta (Ctrl+L), clique nas suas
   pastas, numa análise recente ou num disco. Árvore com treemap, maiores arquivos e tipos; mover
@@ -319,7 +338,7 @@ e o Xpecs.
   restauração; driver de vídeo com botão para o app do fabricante; lista de todos os drivers e
   backup. O Xpace nunca baixa drivers de outros sites.
 - **Hardware**, **Sensores** e **Benchmarks**: clique em qualquer valor para copiar; **Exportar
-  relatório** salva tudo num HTML em `Data/reports`. Temperatura da CPU, ventoinhas e voltagens
+  relatório** salva tudo num HTML na pasta `reports` dos dados do app. Temperatura da CPU, ventoinhas e voltagens
   aparecem com o **LibreHardwareMonitor** (gratuito e portátil) aberto.
 - **Exclusão forçada** apaga arquivos teimosos depois de revisar quais programas os usam, com opção
   de fechar esses programas ou excluir ao reiniciar.
@@ -329,17 +348,17 @@ e o Xpecs.
 
 ## Español
 
-**Disponibilidad:** versiones portátiles firmadas en [Releases](https://github.com/Skale-Club/xpace/releases). La propia app descarga y aplica las actualizaciones.
+**Disponibilidad:** instalador `Xpace-Setup.exe` en [Releases](https://github.com/Skale-Club/xpace/releases). La propia app descarga y aplica las actualizaciones.
 
 Xpace cuida el PC y muestra el hardware: revisión de salud, limpieza, espacio en disco,
 controladores, programas de inicio y apps, al estilo de CCleaner, TreeSize y Driver Booster, más
-información del sistema, sensores en vivo y benchmarks, al estilo de AIDA64. Es un exe pequeño, sin
-instalación y sin controlador propio; solo pide administrador en las acciones que lo necesitan.
+información del sistema, sensores en vivo y benchmarks, al estilo de AIDA64. Se instala en Windows, sin
+controlador propio; solo pide administrador en las acciones que lo necesitan.
 Reúne lo que eran Xcare y Xpecs.
 
-- Abre `Xpace.exe`. El idioma está en la esquina inferior izquierda; la etiqueta arriba a la
+- Instala con `Xpace-Setup.exe` y abre **Xpace** desde Inicio. El idioma está en la esquina inferior izquierda; la etiqueta arriba a la
   derecha indica si se ejecuta como administrador.
-- **Vista general** da una nota de 0 a 100 y señala qué resolver. **Limpieza** mide cada categoría y
+- **Vista general** muestra prioridades con evidencia, impacto y siguiente paso, indicando lecturas no disponibles. **Limpieza** mide cada categoría y
   borra solo lo que marques, tras confirmar.
 - **Espacio en disco**: escribe una ruta o parte del nombre de una carpeta (Ctrl+L), o haz clic en
   tus carpetas, un análisis reciente o una unidad. Árbol con treemap, archivos más grandes y tipos;
@@ -352,7 +371,7 @@ Reúne lo que eran Xcare y Xpecs.
   de restauración; controlador de gráficos con botón a la app del fabricante; lista de todos los
   controladores y copia de seguridad. Xpace nunca descarga controladores de otros sitios.
 - **Hardware**, **Sensores** y **Benchmarks**: haz clic en cualquier valor para copiarlo; **Exportar
-  informe** guarda todo en un HTML en `Data/reports`. La temperatura de la CPU, los ventiladores y
+  informe** guarda todo en un HTML en la carpeta `reports` de los datos de la app. La temperatura de la CPU, los ventiladores y
   los voltajes aparecen con **LibreHardwareMonitor** (gratuito y portátil) abierto.
 - **Eliminación forzada** borra archivos rebeldes tras revisar qué programas los usan, con opción de
   cerrarlos o eliminar al reiniciar.
@@ -363,8 +382,8 @@ Reúne lo que eran Xcare y Xpecs.
 ## Skale Club apps
 
 These Windows apps belong to the [Skale-Club organization](https://github.com/Skale-Club).
-They share navy interfaces, blue accents, transparent product symbols, and English,
-Portuguese and Spanish UI text. Each app has its own executable and portable Data folder.
+They share navy interfaces, individual signal colors, family product marks, and English,
+Portuguese and Spanish UI text. Xpace uses a Windows installer and user-scoped app data. Other apps retain their own distribution formats.
 
 | App | Purpose |
 | --- | --- |

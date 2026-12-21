@@ -1,8 +1,26 @@
 # Xpace branding
 
-Xpace is the Skale Club app for looking after a PC: disk space, cleaning, drivers and hardware. Its icon is a freestanding
-folder with three unequal storage blocks, in icy white and cobalt blue on transparency.
-The approved master is icon-source.png (1254 x 1254 RGBA). It has no navy tile or
-decorative outer border. Run ./make-icon.ps1 to regenerate Tauri icons and src/logo.png.
-The build script tracks the ICO/PNG files and npm run build checks the embedded PE icon.
-The Skale Club organization mark is a separate asset.
+Xpace uses the approved Skale Club family v2 mark: a ringed planet with one fine
+highlight, in dark ink `#04070d` on a three-stop system-blue tile with 22% corners.
+The gradient follows the Xtudio tile with `#6f8cff` at its midpoint.
+Green is reserved for healthy status. The Skale Club organization mark stays separate.
+
+The official source is `skaleclub-apps/design/skale-css/marks/xpace.svg`.
+The exact SVG and the shared exporter are vendored in `scripts/family-design/`.
+The exporter honors the nested SVG rotations required by the planet's tilted ring.
+
+Run `powershell -NoProfile -File ./make-icon.ps1` on Windows after `npm ci`.
+It regenerates every existing Tauri PNG, the multi-frame ICO, `src/logo.png`,
+the 512px `icon-source.png` preview and the optional ICNS. The exporter uses the
+optical placement in the SVG and enlarges it at 24 px and below. Rounded tile corners remain transparent.
+The PNG is an export, not the artwork master. The build script tracks the ICO/PNG
+inputs and `npm run build` checks the icon embedded in the Windows executable.
+
+`src/skale.css` is an unmodified copy of the same upstream v2 stylesheet.
+The root `data-app="xpace"` selects the signal. App-specific overrides belong in
+`style.css` or the page stylesheet, using family variables. Primary controls use
+dark ink; section labels use `.silk`, numerical readouts use `.readout`/Cascadia Mono.
+The family specifies an Unbounded wordmark with a Segoe UI Display fallback;
+Unbounded is not bundled by the shared design system.
+
+Plan: https://app.notion.com/p/41bb7a68612181888bedeb82dafdf2c5

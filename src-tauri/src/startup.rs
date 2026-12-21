@@ -288,7 +288,7 @@ pub fn remove(id: &str, expected: &str) -> Result<Removed, String> {
     if entry.machine && !crate::win::is_admin() {
         return Err("needsAdmin".into());
     }
-    let base = crate::portable::data_dir().join("startup-backup");
+    let base = crate::storage::data_dir().join("startup-backup");
     let approval_path = format!(r"{APPROVED}\{}", entry.sub);
     let hive = hive(entry.machine);
     if entry.sub == "StartupFolder" {

@@ -31,9 +31,13 @@ cargo test --manifest-path src-tauri/Cargo.toml --release --locked
 npm run build
 ~~~
 
-The build produces `src-tauri/target/release/xpace.exe`. It does not create an installer or a
-PortableApps package. Copy the executable to a writable folder for manual testing. Its `Data` folder
-belongs beside that executable, including when running a development build.
+The build produces `src-tauri/target/release/bundle/nsis/*-setup.exe` plus the internal
+`src-tauri/target/release/xpace.exe` update payload. Test installation with the NSIS package.
+The installer is per-user, registers Windows uninstall metadata and manages the shortcuts.
+Development and installed builds use `%LOCALAPPDATA%\club.skale.xpace` for settings, reports,
+exports and backups; the program directory is not the data directory. Legacy `Data` is imported
+once, without overwriting existing destination files or deleting originals. Migration rejects
+reparse points and publishes complete files without clobbering other instances' data.
 
 ## Architecture
 
@@ -42,13 +46,13 @@ state, and its own page file; `main.rs` keeps the settings, updates and the list
 
 | Area | Rust | Page files |
 |---|---|---|
-| PC care: overview, cleaner, startup, apps, optimize | `care.rs` (commands), `cleaner.rs`, `startup.rs`, `apps.rs`, `icons.rs`, `power.rs`, `win.rs` | `care.js`, `care-i18n.js`, `care.css` |
+| PC care: overview, cleaner, startup, apps, optimize | `care.rs` (commands), `cleaner.rs`, `startup.rs`, `apps.rs`, `icons.rs`, `power.rs`, `win.rs` | `care.js`, `care-i18n.js`, `diagnosis.js`, `diagnosis-i18n.js`, `care.css` |
 | Force Delete | `force_delete.rs` | `force-delete.js`, `force-delete.css` |
 | Disk space | `space.rs` (commands), `scan.rs`, `find.rs`, `space_win.rs` | `space.js`, `space-i18n.js`, `space.css` |
 | Duplicate finder | `duplicates.rs`, guarded readers in `force_delete.rs`, Recycle Bin in `space_win.rs` | `duplicates.js` (texts inside), `duplicates.css` |
 | Drivers | `drivers.rs` | `drivers.js` (texts inside), `drivers.css` |
 | Hardware, sensors, benchmarks | `info.rs`, `sensors.rs`, `bench.rs`, `winapi.rs` | `hardware.js`, `brands.js` |
-| Window, menu, texts | `main.rs`, `portable.rs`, `updater.rs` | `app.js`, `common.js`, `i18n.js`, `style.css`, `skale.css` |
+| Window, menu, texts | `main.rs`, `storage.rs`, `updater.rs` | `app.js`, `common.js`, `i18n.js`, `style.css`, `skale.css` |
 
 `common.js` holds what pages share (Tauri calls, formatting, the toast, the confirm box, icons) and
 the page registry `PAGES`: each page file adds `{ render, actions, show, nav, cls }` entries, and
@@ -56,9 +60,17 @@ the page registry `PAGES`: each page file adds `{ render, actions, show, nav, cl
 `index.html` lists them. `addTexts()` merges each area's texts into `I18N`; Disk space keeps its
 keys under the `sp_` prefix, and its stylesheet only applies under `#page.space`.
 
+Disk table sizing uses `table-columns.js`, loaded before `space.js`. Every header
+has a pointer/keyboard separator; explicit `colgroup` widths keep other columns
+unchanged. LocalStorage keys `xpace.columns.v1.folders`, `.files` and `.types`
+store independent width arrays. Invalid/unavailable storage falls back to defaults.
+The page's existing scroll container handles wider tables and sticky headers.
+Run `node --test scripts/columns.browser.test.cjs` with Playwright installed;
+`PLAYWRIGHT_MODULE` can point to an existing local Playwright module directory.
+
 PC care: Rust handles scan snapshots, deletion boundaries, registry startup flags, installed-program
 entries and Windows maintenance commands. JavaScript renders scan progress, user confirmations and
-the heuristic health score. Keep scan and deletion separate; do not turn viewing a page into a
+evidence-based findings without a synthetic health score. Keep scan and deletion separate; do not turn viewing a page into a
 destructive action.
 
 Disk space: Rust walks the chosen folder in parallel (rayon) and keeps every folder, with its size
@@ -107,17 +119,21 @@ NVIDIA readings. The sensor loop starts the first time a hardware page is opened
 and emits live values once a second. Benchmarks run separately from the UI; the page renders the
 graphs and the HTML report.
 
-All the Skale X apps use the same palette: navy surfaces, primary blue `#5173D6` and soft blue
-`#8FA9EE`. Keep English, Portuguese and Spanish UI strings consistent. Settings and application data
-use the portable data directory; do not commit runtime data, API credentials or private signing
+The Skale X apps share family v2 navy surfaces and controls. Xpace selects its own
+system blue signal `#6f8cff` via `data-app="xpace"`, with dark ink on signal fills,
+mono section labels and readouts. Keep the shared `skale.css` identical to upstream;
+see [branding](BRANDING.md) for source provenance and icon regeneration.
+Keep English, Portuguese and Spanish UI strings consistent. Settings and application data
+use the user-scoped app data directory; do not commit runtime data, API credentials or private signing
 keys.
 
 ## Local MCP server
 
 `Xpace.exe --mcp` makes `main()` call `mcp_tools::serve()` before Tauri starts, so no window opens.
 `mcp.rs` is the MCP server over stdio (one JSON-RPC 2.0 message per line: `initialize`, `ping`,
-`tools/list`, `tools/call`, plus the shared `app_info` tool). It is the same file in every Skale
-app: change it in one and copy it to the others. `mcp_tools.rs` lists this app's tools and calls the
+`tools/list`, `tools/call`, plus the shared `app_info` tool). Xpace's `app_info` uses
+its installed-app storage adapter; keep sibling apps' storage contracts when sharing protocol fixes.
+`mcp_tools.rs` lists this app's tools and calls the
 same modules the window uses, grouped by area (PC care, disk space, drivers, hardware). Keep stdout
 for protocol messages only (log with `eprintln!`), and return `Err` from a tool instead of
 panicking: release builds abort on panic. Release builds use the GUI subsystem and still talk over
@@ -203,9 +219,9 @@ For a reviewed release:
 4. Commit the version changes and lockfiles. Create the corresponding `vMAJOR.MINOR.PATCH`    tag on
    that commit, then push `main` and that exact tag to `origin`.
 5. Watch the [Actions run](https://github.com/Skale-Club/xpace/actions).    The tag must match the
-   Rust package version. The workflow builds the app,    signs it and publishes `Xpace.exe` plus
-   `Xpace.exe.sig` in    [Releases](https://github.com/Skale-Club/xpace/releases).
-6. Download and smoke-test the release. Confirm both assets are present and    readable by the
+   Rust package version. The workflow builds the app,    publishes `Xpace-Setup.exe` plus the signed internal `Xpace.exe` /
+   `Xpace.exe.sig` update payload and `latest.json` in    [Releases](https://github.com/Skale-Club/xpace/releases).
+6. Download and smoke-test the release. Confirm all four assets are present and readable by the
    intended users before announcing a download or update.    Replace the dated pre-release notice in
    the README after the first release.
 
@@ -216,7 +232,9 @@ Use the reviewed process above when preparing lockfiles or validating a first re
 The updater queries GitHub without authentication when the app starts and every six hours. When
 the latest release is newer, it downloads the exe, verifies its signature and keeps it beside the
 running exe as `<name>.new.exe`. The swap happens when the app exits, or at once from the updates panel's **Restart now**.
-It retains `Data`. Release assets must be publicly readable for this updater to work; GitHub login in
+It retains the separate user data directory. On startup, `storage::sync_install_version`
+updates only the existing HKCU Xpace uninstall record whose publisher and canonical install
+location match this executable. This keeps Windows' displayed version correct after signed binary updates. Release assets must be publicly readable for this updater to work; GitHub login in
 a browser does not authenticate the app. `src-tauri/src/updater.rs` is the same file in every Skale
 app, as is `src/updates.js` (the updates panel) in the apps with a window: change them in one and
 copy them to the others.
@@ -224,13 +242,16 @@ copy them to the others.
 The update signature is separate from Windows Authenticode signing; this workflow does not configure
 an Authenticode certificate.
 
-## Portable distribution
+## Windows installation
 
-The app creates `Data` next to its executable. Optional PortableApps-style metadata can be supplied
-under `App/AppInfo`; the app only refreshes the version when that metadata already exists. Neither
-the build nor the release workflow creates a complete PortableApps package.
-
-Close the app before moving or backing up its folder.
+Use the NSIS installer; portable distribution is discontinued as of 0.3.0. The default
+Tauri per-user location is `%LOCALAPPDATA%\Xpace`; the installer can select a different
+program directory. This PC uses `%LOCALAPPDATA%\Programs\Xpace`. Data always lives at
+`%LOCALAPPDATA%\club.skale.xpace`. Windows Settings offers standard uninstallation.
+Normal uninstall retains data; deleting app data is an explicit uninstaller choice.
+The signed single-binary update payload remains for compatibility with existing in-app
+update clients; it is not the new-installation package. Installer hooks/templates are
+not customized. NSIS owns shortcuts and uninstall registration.
 
 ## Verify the Windows executable icon
 

@@ -13,7 +13,7 @@
 .dup-stats { display: grid; grid-template-columns: 1fr 1fr 1.3fr; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); margin-bottom: 14px; overflow: hidden; }
 .dup-stats > div { padding: 20px 24px; display: flex; flex-direction: column; gap: 3px; }
 .dup-stats > div + div { border-left: 1px solid var(--line); }
-.dup-stats b { font: 650 29px/1.2 var(--font-display); letter-spacing: -.8px; font-variant-numeric: tabular-nums; }
+.dup-stats b { font: 650 29px/1.2 var(--font-mono); letter-spacing: -.8px; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .dup-stats span { font-size: 12px; color: var(--muted); }
 .dup-stats .dup-potential { background: var(--brand-tint); }
 .dup-potential b { color: var(--brand-soft); }
@@ -27,7 +27,7 @@
 .dup-waste { color: var(--brand-soft); font-size: 12px; white-space: nowrap; }
 .dup-file { display: flex; gap: 12px; align-items: center; padding: 12px 20px; }
 .dup-file + .dup-file { border-top: 1px solid var(--line); }
-.dup-file.picked { background: rgba(81, 115, 214, .09); }
+.dup-file.picked { background: color-mix(in srgb, var(--brand) 9%, transparent); }
 .dup-file label { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; cursor: pointer; }
 .dup-file input { width: 17px; height: 17px; flex-shrink: 0; accent-color: var(--brand); }
 .dup-file-text { display: flex; flex-direction: column; min-width: 0; }
@@ -46,7 +46,7 @@
 .dup-safety { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 24px; }
 .dup-progress > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dup-progress progress { width: 100%; height: 6px; accent-color: var(--brand); margin-top: 18px; }
-.dup-progress p { color: var(--muted); margin-bottom: 3px; font-variant-numeric: tabular-nums; }
+.dup-progress p { color: var(--muted); margin-bottom: 3px; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .dup-progress small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); }
 .dup-error { color: var(--bad); overflow-wrap: anywhere; }
 .dup-warning { color: var(--warn); }

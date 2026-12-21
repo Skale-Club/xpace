@@ -58,8 +58,8 @@
 :root {
   --temp: #ff8a4c;
   --hot: #ff5468;
-  --usage: #5173d6;
-  --clock: #8fa9ee;
+  --usage: var(--brand);
+  --clock: var(--brand-soft);
   --power: #f5c451;
   --data: #3dd68c;
   --fan: #4fd1e8;
@@ -72,7 +72,7 @@
 /* key/value tables: values copy on click */
 table.kv td.v { cursor: copy; word-break: break-word; transition: color 0.12s; }
 table.kv td.v:hover { color: #fff; }
-table.kv td.lv { color: var(--brand-soft); font-weight: 600; font-variant-numeric: tabular-nums; }
+table.kv td.lv { color: var(--brand-soft); font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 table.kv td.lv.k-temp { color: var(--temp); }
 
 /* ---------- summary ---------- */
@@ -90,7 +90,7 @@ table.kv td.lv.k-temp { color: var(--temp); }
 /* Tiles share one row when they fit. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 12px; margin-bottom: 18px; }
 .tile .lbl { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .val { font: 700 19px/1.3 var(--font-display); letter-spacing: -0.3px; font-variant-numeric: tabular-nums; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .val { font: 700 19px/1.3 var(--font-mono); letter-spacing: -0.3px; font-variant-numeric: tabular-nums; font-family: var(--font-mono); margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile canvas { display: block; width: calc(100% + 30px); height: 36px; margin: 0 -15px -11px; }
 
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
@@ -135,7 +135,7 @@ table.sensors td.mm { color: var(--muted); }
 table.sensors canvas { display: block; width: 56px; height: 24px; margin-left: auto; }
 
 .bars { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 6px; }
-.bar { text-align: center; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { text-align: center; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .bar .track {
   position: relative;
   height: 68px;
@@ -159,7 +159,7 @@ table.sensors canvas { display: block; width: 56px; height: 24px; margin-left: a
 
 .clocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .clock { padding: 7px 9px; border-radius: 9px; background: rgba(143, 169, 238, 0.06); box-shadow: inset 0 0 0 1px rgba(143, 169, 238, 0.07); font-size: 11px; color: var(--muted); }
-.clock b { display: block; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.clock b { display: block; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 
 .k-temp { color: var(--temp); }
 .k-temp.hot { color: var(--hot); }
@@ -169,10 +169,10 @@ table.sensors canvas { display: block; width: 56px; height: 24px; margin-left: a
 .bench-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
 .bench-row:first-of-type { border-top: 0; }
 .bench-row .name small { display: block; color: var(--faint); font-size: 12px; }
-.bench-row .res { min-width: 150px; text-align: right; font: 700 19px/1.3 var(--font-display); font-variant-numeric: tabular-nums; }
+.bench-row .res { min-width: 150px; text-align: right; font: 700 19px/1.3 var(--font-mono); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .bench-row .res.wait { color: var(--muted); font: 400 14px/1.3 var(--font); }
 
-.stress-time { font: 700 30px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+.stress-time { font: 700 30px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 
 /* ---------- manufacturer logos ---------- */
 
@@ -190,3 +190,28 @@ table.sensors canvas { display: block; width: 56px; height: 24px; margin-left: a
 .brand-logo.small { width: 22px; height: 22px; border-radius: 6px; box-shadow: none; }
 .brand-logo.small svg { width: 15px; height: 15px; }
 .card h3.has-brand::before { display: none; }
+
+/* Family v2: preserve the shared stylesheet; adapt Xpace's existing components here. */
+.brand b { font-family: var(--font-brand); }
+.card h3.silk { justify-content: flex-start; line-height: 1.4; color: var(--muted); }
+.nav-group.silk { line-height: 1.4; color: var(--muted); }
+.sum-card .t, table.sensors th { font-family: var(--font-mono); letter-spacing: .1em; color: var(--muted); }
+.card h3.silk::before { box-shadow: none; }
+.readout { letter-spacing: normal; }
+.clock b, .bar b, .fd-facts b, .dup-stats b,
+#page.space .stat b, #page.space .scanning .counts b,
+#space-modal .del-facts b { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+table.sensors td:not(:first-child), #page.space table.grid td:not(:first-child):not(.path-cell) { font-family: var(--font-mono); }
+/* A dark foreground stays readable on every colored treemap rectangle. */
+#page.space .tm.folder { color: var(--on-brand); text-shadow: none; }
+.switch.on::after { background: var(--on-brand); }
+/* The shared footer select clears outlines; retain visible keyboard focus locally. */
+.side-foot select:focus-visible { outline: 2px solid var(--brand-soft); outline-offset: 2px; }
+/* Keep long translated actions usable at the supported minimum window size. */
+.header-side { flex-wrap: wrap; justify-content: flex-end; }
+header > h1 { flex-shrink: 0; }
+@media (max-width: 1100px) {
+  .overview { grid-template-columns: 250px minmax(0, 1fr); }
+  .issue { gap: 10px; }
+  .issue .btn { white-space: normal; max-width: 120px; }
+}
